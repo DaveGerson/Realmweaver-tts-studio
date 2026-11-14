@@ -37,22 +37,24 @@ export default function App() {
   const [narrators, setNarrators] = useState<NarratorConfig[]>(PRESET_NARRATORS);
   const [selectedNarratorId, setSelectedNarratorId] = useState<string>(initialPreset.narratorId);
 
-  // Script & Performance state
-  const [transcript, setTranscript] = useState<string>(initialPreset.sampleTranscriptPreview);
-  const [scriptMeta, setScriptMeta] = useState<ScriptGenerationResult | null>({
+  const INITIAL_BOBLIN_SCRIPT_META: ScriptGenerationResult = {
     transcript: initialPreset.sampleTranscriptPreview,
     speaker: {
       name: 'Boblin the Goblin Minion',
       voiceName: 'Puck',
-      style: 'High-pitched, theatrical raspy goblin with comedic timing transitioning into mournful dying pathos',
-      role: 'Dying Minion / Tragic Comic',
+      style: 'High-pitched, theatrical raspy goblin with erratic emotional swings between manic cackling bravado, wheezing breaths, and tearful dying pathos',
+      role: 'Tragicomic Minion / Dying Sovereign',
       pacing: 'Erratic and theatrical',
     },
     soundscapeNotes: 'Faint dungeon water dripping, arrow impact thud, silence descending over the crypt',
     contextRelevance: "Directly mirrors Boblin's encounter in Room 4 and unfulfilled claim to the Dar'Goon crown",
     characterIntent: "Grandiose delusions collapsing into genuine existential heartbreak over dying for a copper coin",
     suggestedTags: ['<cackle>', '<argh>', '<said with comedic timing>', '<sad introspective>', '<coughing and sputtering>'],
-  });
+  };
+
+  // Script & Performance state
+  const [transcript, setTranscript] = useState<string>(initialPreset.sampleTranscriptPreview);
+  const [scriptMeta, setScriptMeta] = useState<ScriptGenerationResult | null>(INITIAL_BOBLIN_SCRIPT_META);
 
   // Audio Take reel
   const [takes, setTakes] = useState<AudioTake[]>([]);
@@ -121,11 +123,17 @@ export default function App() {
     if (preset.sampleTranscriptPreview) {
       setTranscript(preset.sampleTranscriptPreview);
     }
+    if (preset.id === 'preset-boblin-demise') {
+      setScriptMeta(INITIAL_BOBLIN_SCRIPT_META);
+    } else {
+      setScriptMeta(null);
+    }
     showToast('success', `Loaded preset: ${preset.title}`);
   };
 
   // Reset to initial Boblin demo
   const handleResetDemo = () => {
+    setActiveDocIds(['doc-boblin-tomb']);
     handleSelectPreset(PROMPT_PRESETS[0]);
   };
 

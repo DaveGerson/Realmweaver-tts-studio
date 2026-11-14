@@ -87,23 +87,28 @@ export const DramaticScriptEditor: React.FC<DramaticScriptEditorProps> = ({
       );
     }
 
-    // Split text into tokens: <tags>, |backchannels|, quotes "...", and other text
-    const regex = /(<[^>]+>|\|[^|]+\||"[^"]*"|[^<|"|]+)/g;
+    // Split text into tokens: <tags>, |backchannels|, and dialogue/text segments
+    const regex = /(<[^>]+>|\|[^|]+\||[^<|]+)/g;
     const tokens = text.match(regex) || [text];
 
     return (
       <div className="leading-relaxed space-y-1 font-mono text-xs">
         {tokens.map((token, index) => {
           if (token.startsWith('<') && token.endsWith('>')) {
+            const lower = token.toLowerCase();
+            const isShortTag = token.length <= 20;
             const isBurst =
-              token.includes('cackle') ||
-              token.includes('argh') ||
-              token.includes('cough') ||
-              token.includes('gasp') ||
-              token.includes('sigh') ||
-              token.includes('whisper') ||
-              token.includes('sob') ||
-              token.includes('wheeze');
+              isShortTag &&
+              (lower.includes('cackle') ||
+                lower.includes('argh') ||
+                lower.includes('cough') ||
+                lower.includes('gasp') ||
+                lower.includes('sigh') ||
+                lower.includes('whisper') ||
+                lower.includes('sob') ||
+                lower.includes('wheeze') ||
+                lower.includes('groan') ||
+                lower.includes('snort'));
 
             return (
               <span
@@ -128,15 +133,9 @@ export const DramaticScriptEditor: React.FC<DramaticScriptEditorProps> = ({
                 {token}
               </span>
             );
-          } else if (token.startsWith('"') && token.endsWith('"')) {
-            return (
-              <span key={index} className="text-amber-100 font-medium tracking-wide">
-                {token}{' '}
-              </span>
-            );
           } else {
             return (
-              <span key={index} className="text-slate-300">
+              <span key={index} className="text-amber-100 font-medium tracking-wide">
                 {token}
               </span>
             );
