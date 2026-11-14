@@ -1,0 +1,6 @@
+{
+  "name": "Realmweaver Dramatic TTS Studio",
+  "description": "Transform RPG campaign context documents and DM notes into finely tuned dramatic Gemini 3.8 speech performances with custom narrators and expressive stage directions.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
