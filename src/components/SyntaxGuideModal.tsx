@@ -1,5 +1,7 @@
 import React from 'react';
 import { X, BookOpen, Sparkles, Tag, Mic, MessageSquare } from 'lucide-react';
+import { VOICE_NAMES } from '../../shared/voices.ts';
+import { VOICE_DESCRIPTIONS } from '../data/voiceDescriptions.ts';
 
 interface SyntaxGuideModalProps {
   onClose: () => void;
@@ -89,29 +91,22 @@ export const SyntaxGuideModal: React.FC<SyntaxGuideModalProps> = ({ onClose }) =
             <div>
               <h4 className="font-semibold text-slate-200 flex items-center gap-1.5 mb-1 text-xs">
                 <Sparkles className="w-3.5 h-3.5 text-sky-400" />
-                <span>4. The 5 Gemini Prebuilt Voices</span>
+                <span>4. The {VOICE_NAMES.length} Gemini Prebuilt Voices</span>
               </h4>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-1.5 text-[11px]">
-                <div className="p-2 rounded bg-slate-900 border border-slate-800">
-                  <span className="font-bold text-amber-300 block font-mono">Puck</span>
-                  <span className="text-slate-400">High-energy, theatrical raspy goblin, imp, rogue, comedic minion</span>
-                </div>
-                <div className="p-2 rounded bg-slate-900 border border-slate-800">
-                  <span className="font-bold text-purple-300 block font-mono">Charon</span>
-                  <span className="text-slate-400">Deep, sepulchral, hollow authority, ancient lich, doomed necromancer</span>
-                </div>
-                <div className="p-2 rounded bg-slate-900 border border-slate-800">
-                  <span className="font-bold text-emerald-300 block font-mono">Kore</span>
-                  <span className="text-slate-400">Warm, animated, clear, tavern bard, sovereign, campaign narrator</span>
-                </div>
-                <div className="p-2 rounded bg-slate-900 border border-slate-800">
-                  <span className="font-bold text-blue-300 block font-mono">Fenrir</span>
-                  <span className="text-slate-400">Gruff, gravelly, baritone grit, battle-hardened dwarven commander</span>
-                </div>
-                <div className="p-2 rounded bg-slate-900 border border-slate-800 sm:col-span-2">
-                  <span className="font-bold text-cyan-300 block font-mono">Zephyr</span>
-                  <span className="text-slate-400">Ethereal, whispered, solemn, mysterious celestial oracle or shadow weaver</span>
-                </div>
+                {VOICE_NAMES.map((name, index) => {
+                  const { color, guide } = VOICE_DESCRIPTIONS[name];
+                  const lastUnpaired = index === VOICE_NAMES.length - 1 && index % 2 === 0;
+                  return (
+                    <div
+                      key={name}
+                      className={`p-2 rounded bg-slate-900 border border-slate-800${lastUnpaired ? ' sm:col-span-2' : ''}`}
+                    >
+                      <span className={`font-bold ${color} block font-mono`}>{name}</span>
+                      <span className="text-slate-400">{guide}</span>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           </div>

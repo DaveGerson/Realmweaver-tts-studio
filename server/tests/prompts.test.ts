@@ -8,6 +8,8 @@ import {
   templates,
   type ContextDoc,
 } from '../prompts/index.ts';
+import { VOICE_LIST, VOICE_NAMES, type VoiceName } from '../../shared/voices.ts';
+import { VOICE_DESCRIPTIONS } from '../../src/data/voiceDescriptions.ts';
 import { compileTemplate, loadTemplate } from '../prompts/template.ts';
 
 const files = readdirSync(new URL('../prompts/', import.meta.url));
@@ -19,6 +21,21 @@ for (const [task, active] of Object.entries(templates)) {
     });
   }
 }
+
+test('the active script, persona and UI cover the Studio voices in provider order', () => {
+  assert.equal(new Set(VOICE_NAMES).size, VOICE_NAMES.length);
+  assert.equal(VOICE_LIST, VOICE_NAMES.join(', '));
+  assert.deepEqual(Object.keys(VOICE_DESCRIPTIONS).sort(), [...VOICE_NAMES].sort());
+
+  // Released Markdown keeps its own wording and names. Check only the voice lists.
+  const script = buildScriptParts({ contextDocs: [], instructions: 'Read it.' })[0].text!;
+  const persona = buildPersonaParts({ conceptPrompt: 'A pilot' })[0].text!;
+  assert.deepEqual([...script.matchAll(/^- (\w+): /gm)].map(match => match[1]), VOICE_NAMES);
+  assert.deepEqual([...persona.matchAll(/^- '(\w+)' /gm)].map(match => match[1]), VOICE_NAMES);
+  assert.ok(script.includes(`('${VOICE_NAMES.join("', '")}')`));
+  assert.ok(persona.includes(`${VOICE_NAMES.length} prebuilt Gemini voices`));
+  assert.ok(persona.includes(`(${VOICE_NAMES.slice(0, -1).join(', ')}, or ${VOICE_NAMES.at(-1)})`));
+});
 
 test('a missing, duplicate, unknown or malformed field fails before any request', () => {
   for (const text of ['empty', '{{name}} {{name}}', '{{other}}', '{{ name }}', '{{name}} {{']) {
@@ -75,6 +92,14 @@ test('persona uses its own labels and keeps the concept literal', () => {
 });
 
 const solo = { transcript: '<sigh> "Wait."', speakerName: 'Mate', voiceName: 'Kore', style: 'hushed' } as const;
+
+test('the selected speech builder accepts and returns every Studio voice', () => {
+  for (const voiceName of VOICE_NAMES) {
+    const { config } = buildSpeechRequest({ ...solo, voiceName });
+    const actual: VoiceName = config.speechConfig.voiceConfig!.prebuiltVoiceConfig.voiceName;
+    assert.equal(actual, voiceName);
+  }
+});
 
 test('solo speech preserves the edited transcript and separates voice direction', () => {
   const request = buildSpeechRequest(solo);

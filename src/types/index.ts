@@ -1,4 +1,5 @@
-export type VoiceName = 'Puck' | 'Charon' | 'Kore' | 'Fenrir' | 'Zephyr';
+import type { VoiceName } from '../../shared/voices.ts';
+export type { VoiceName };
 
 export interface ContextDoc {
   id: string;

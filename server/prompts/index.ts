@@ -1,6 +1,7 @@
 import type { Part } from '@google/genai';
 import { loadTemplate } from './template.ts';
-import { buildSpeechRequest, type SpeechRequest, type VoiceName } from './speech.v1.ts';
+import type { VoiceName } from '../../shared/voices.ts';
+import { buildSpeechRequest, type SpeechRequest } from './speech.v1.ts';
 
 // Active versions are explicit. Adding a candidate file never promotes it.
 export const templates = {

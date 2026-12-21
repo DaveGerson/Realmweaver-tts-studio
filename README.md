@@ -19,4 +19,4 @@ Use `npm run prompts:check` for the prompt suite alone. Tests use invented input
 
 Set `GEMINI_API_KEY` in the server process environment before startup. Run `npm run dev` and open `http://localhost:3000` or use the port configured by `PORT`. The server binds to all interfaces. Use a trusted network. Generation and synthesis can send the supplied content to the provider and incur charges.
 
-`npm run build` creates the browser bundle in `dist/`. To serve that bundle with the API, set `NODE_ENV=production` and use `npm start`. Keep `server.ts`, the full `server/` directory including the Markdown templates, and the installed TypeScript runner (`tsx`) alongside `dist/`.
+`npm run build` creates the browser bundle in `dist/`. To serve that bundle with the API, set `NODE_ENV=production` and use `npm start`. Keep `server.ts`, the full `server/` directory including the Markdown templates, `shared/voices.ts`, and the installed TypeScript runner (`tsx`) alongside `dist/`.

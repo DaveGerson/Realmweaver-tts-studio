@@ -9,7 +9,10 @@ The server writes a script or designs a narrator. The GM can edit the transcript
 | One or two voices reading an edited take | [speech.v1.ts](server/prompts/speech.v1.ts) | The transcript passes through unchanged. Speech metadata carries the main style. A named second speaker selects the dual-voice configuration. |
 | Document labels, attachment order and optional sections | [index.ts](server/prompts/index.ts) | Each source precedes the request. A PDF goes immediately before its label. Templates and user inputs still share one user message. |
 | Request defaults, models and JSON contracts | [server.ts](server.ts) and [geminiService.ts](server/geminiService.ts) | HTTP defaults and provider settings are separate from the Markdown. Keep requested output fields in sync with the response schemas. |
+| Supported Studio voice IDs and order | [voices.ts](shared/voices.ts) | The UI, server schemas and persona selection use this public list. The [UI labels](src/data/voiceDescriptions.ts) are separate from model instructions. |
 | Starting examples and editable presets | [defaultData.ts](src/data/defaultData.ts) and [App.tsx](src/App.tsx) | Changes here affect what the GM starts with. Uploaded documents and edited transcripts remain request inputs. |
+
+The released templates keep their original voice names and per-task guidance. When adding or removing a voice, update the public list, supply UI labels and promote matching script, persona and speech versions together. `npm run prompts:check` checks the selected versions against the list. `npm run lint` checks the UI and speech types. Preserve existing takes and previously released templates.
 
 ## Try, promote and undo a change
 

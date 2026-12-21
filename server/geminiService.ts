@@ -9,6 +9,7 @@ import {
   type SpeechRequest,
   type VoiceName,
 } from './prompts/index.ts';
+import { VOICE_NAMES, VOICE_LIST } from '../shared/voices.ts';
 import { pcmToWav } from './wavHelper.ts';
 
 export type { ContextDoc, NarratorConfig } from './prompts/index.ts';
@@ -63,7 +64,7 @@ export async function generateDramaticScript(params: ScriptRequest): Promise<Scr
               name: { type: Type.STRING },
               voiceName: {
                 type: Type.STRING,
-                description: 'Must be one of Puck, Charon, Kore, Fenrir, Zephyr',
+                description: `Must be one of ${VOICE_LIST}`,
               },
               style: {
                 type: Type.STRING,
@@ -126,7 +127,7 @@ export async function createNarratorPersona(params: PersonaRequest): Promise<Nar
           description: { type: Type.STRING },
           voiceName: {
             type: Type.STRING,
-            description: 'One of Puck, Charon, Kore, Fenrir, Zephyr',
+            description: `One of ${VOICE_LIST}`,
           },
           style: {
             type: Type.STRING,
@@ -139,8 +140,7 @@ export async function createNarratorPersona(params: PersonaRequest): Promise<Nar
   });
 
   const parsed = JSON.parse(response.text || '{}');
-  const validVoices = ['Puck', 'Charon', 'Kore', 'Fenrir', 'Zephyr'] as const;
-  const voiceName = validVoices.includes(parsed.voiceName) ? parsed.voiceName : 'Puck';
+  const voiceName = VOICE_NAMES.includes(parsed.voiceName) ? parsed.voiceName : 'Puck';
 
   return {
     id: `narrator_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,

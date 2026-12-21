@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { User, Wand2, Volume2, Edit3, Plus, Check, Sparkles, X, Shield, Skull, Flame, Feather, Eye } from 'lucide-react';
-import { NarratorConfig, VoiceName } from '../types/index.ts';
+import type { NarratorConfig, VoiceName } from '../types/index.ts';
+import { VOICE_NAMES, VOICE_LIST } from '../../shared/voices.ts';
+import { VOICE_DESCRIPTIONS } from '../data/voiceDescriptions.ts';
 
 interface NarratorSelectorProps {
   narrators: NarratorConfig[];
@@ -11,14 +13,6 @@ interface NarratorSelectorProps {
   onRequestGenerateNarrator: (concept: string) => Promise<NarratorConfig>;
   isGeneratingNarrator: boolean;
 }
-
-const VOICE_DESCRIPTIONS: Record<VoiceName, { archetype: string; timbre: string }> = {
-  Puck: { archetype: 'High Energy / Theatrical', timbre: 'Raspy, youthful, mischievous, comedic, fast-paced minion or rogue' },
-  Charon: { archetype: 'Deep / Grave / Hollow', timbre: 'Resonant, ancient, sepulchral, slow authority, necromancer or lich' },
-  Kore: { archetype: 'Warm / Articulate / Clear', timbre: 'Expressive, spirited, natural cadence, tavern bard, queen, campaign chronicler' },
-  Fenrir: { archetype: 'Gruff / Gravelly / Heavy', timbre: 'Weathered, battle-hardened, baritone rasp, dwarven commander or warrior' },
-  Zephyr: { archetype: 'Ethereal / Soft / Mystic', timbre: 'Whispering, calm, enigmatic, breathy pauses, celestial oracle or prophet' },
-};
 
 export const NarratorSelector: React.FC<NarratorSelectorProps> = ({
   narrators,
@@ -217,11 +211,9 @@ export const NarratorSelector: React.FC<NarratorSelectorProps> = ({
                 }
                 className="w-full bg-[#131622] border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-amber-500 cursor-pointer"
               >
-                <option value="Puck">Puck (High energy, raspy, comedic minion, theatrical)</option>
-                <option value="Charon">Charon (Deep, resonant, grave, ancient lich, hollow)</option>
-                <option value="Kore">Kore (Warm, articulate, animated tavern keeper / bard)</option>
-                <option value="Fenrir">Fenrir (Gruff, gravelly, dwarven commander / battle-tested)</option>
-                <option value="Zephyr">Zephyr (Ethereal, whispered, celestial oracle, mystery)</option>
+                {VOICE_NAMES.map(name => (
+                  <option key={name} value={name}>{name} ({VOICE_DESCRIPTIONS[name].option})</option>
+                ))}
               </select>
             </div>
           </div>
@@ -292,7 +284,7 @@ export const NarratorSelector: React.FC<NarratorSelectorProps> = ({
               <div className="p-3 rounded-lg bg-amber-950/20 border border-amber-900/40 text-[11px] text-amber-300/90 flex items-start gap-2">
                 <Sparkles className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
                 <span>
-                  The generated narrator will automatically be mapped to one of Gemini&apos;s 5 expressive prebuilt voices (Puck, Charon, Kore, Fenrir, Zephyr).
+                  The generated narrator will automatically be mapped to one of Gemini&apos;s {VOICE_NAMES.length} expressive prebuilt voices ({VOICE_LIST}).
                 </span>
               </div>
             </div>
