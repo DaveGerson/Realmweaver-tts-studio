@@ -1,7 +1,7 @@
 import { GoogleGenAI, Type } from '@google/genai';
 import {
-  buildPersonaParts,
-  buildScriptParts,
+  buildPersonaRequest,
+  buildScriptRequest,
   buildSpeechRequest,
   type NarratorConfig,
   type PersonaRequest,
@@ -14,14 +14,101 @@ import { pcmToWav } from './wavHelper.ts';
 
 export type { ContextDoc, NarratorConfig } from './prompts/index.ts';
 
-const ai = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-  httpOptions: {
-    headers: {
-      'User-Agent': 'aistudio-build',
-    },
-  },
-});
+export interface GeminiClientLike {
+  models: {
+    generateContent: (params: any) => Promise<any>;
+  };
+}
+
+export class ProviderValidationError extends Error {
+  readonly code = 'INVALID_PROVIDER_OUTPUT';
+  constructor(message: string) {
+    super(message);
+    this.name = 'ProviderValidationError';
+  }
+}
+
+let cachedClient: GeminiClientLike | null = null;
+let cachedApiKey: string | undefined;
+
+export function getClient(injected?: GeminiClientLike): GeminiClientLike {
+  if (injected) return injected;
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!cachedClient || cachedApiKey !== apiKey) {
+    cachedApiKey = apiKey;
+    cachedClient = new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
+  }
+  return cachedClient;
+}
+
+export interface RetryOptions {
+  timeoutMs: number;
+  maxRetries?: number;
+  baseDelayMs?: number;
+}
+
+const TRANSIENT_STATUS_CODES = new Set([408, 429, 500, 502, 503, 504]);
+
+function isTransientError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const rec = err as Record<string, unknown>;
+  const status = typeof rec.status === 'number'
+    ? rec.status
+    : typeof rec.statusCode === 'number'
+      ? rec.statusCode
+      : typeof rec.code === 'number'
+        ? rec.code
+        : undefined;
+  if (status !== undefined) {
+    return TRANSIENT_STATUS_CODES.has(status);
+  }
+  if (rec.name === 'AbortError' || rec.name === 'TimeoutError') return true;
+  const code = typeof rec.code === 'string' ? rec.code : '';
+  if (['ETIMEDOUT', 'ECONNRESET', 'ECONNREFUSED', 'EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT'].includes(code)) {
+    return true;
+  }
+  const msg = typeof rec.message === 'string' ? rec.message.toLowerCase() : '';
+  return msg.includes('timeout') || msg.includes('network') || msg.includes('fetch failed');
+}
+
+export async function withTimeoutAndRetry<T>(
+  fn: (signal: AbortSignal) => Promise<T>,
+  { timeoutMs, maxRetries = 2, baseDelayMs = 250 }: RetryOptions,
+): Promise<T> {
+  let lastErr: unknown;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          const timeoutErr = new Error(`Provider request timed out after ${timeoutMs}ms`);
+          timeoutErr.name = 'TimeoutError';
+          controller.abort();
+          reject(timeoutErr);
+        }, timeoutMs);
+      });
+      return await Promise.race([fn(controller.signal), timeoutPromise]);
+    } catch (err) {
+      lastErr = err;
+      if (attempt >= maxRetries || !isTransientError(err)) {
+        throw err;
+      }
+      const delayMs = baseDelayMs * Math.pow(2, attempt);
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+  throw lastErr;
+}
 
 export interface ScriptGenerationResult {
   transcript: string;
@@ -43,126 +130,247 @@ export interface ScriptGenerationResult {
   suggestedTags: string[];
 }
 
-export async function generateDramaticScript(params: ScriptRequest): Promise<ScriptGenerationResult> {
-  const parts = buildScriptParts(params);
-  const response = await ai.models.generateContent({
-    model: 'gemini-3.8-flash',
-    contents: [{ role: 'user', parts }],
-    config: {
-      temperature: 0.85,
-      responseMimeType: 'application/json',
-      responseSchema: {
-        type: Type.OBJECT,
-        properties: {
-          transcript: {
-            type: Type.STRING,
-            description: 'The dramatic speech transcript with vocal bursts <cackle>, delivery notes <said with comedic timing>, and spoken quotes',
-          },
-          speaker: {
-            type: Type.OBJECT,
-            properties: {
-              name: { type: Type.STRING },
-              voiceName: {
-                type: Type.STRING,
-                description: `Must be one of ${VOICE_LIST}`,
-              },
-              style: {
-                type: Type.STRING,
-                description: 'Detailed style prompt for Gemini TTS speechMetadata',
-              },
-              role: { type: Type.STRING },
-              pacing: { type: Type.STRING },
-            },
-            required: ['name', 'voiceName', 'style', 'role', 'pacing'],
-          },
-          secondarySpeaker: {
-            type: Type.OBJECT,
-            properties: {
-              name: { type: Type.STRING },
-              voiceName: { type: Type.STRING },
-              style: { type: Type.STRING },
-            },
-          },
-          soundscapeNotes: {
-            type: Type.STRING,
-            description: 'Sensory background context for the DM (faint dripping water, bowstring twang, dying embers)',
-          },
-          contextRelevance: {
-            type: Type.STRING,
-            description: 'How this performance reflects the campaign lore and context documents',
-          },
-          characterIntent: {
-            type: Type.STRING,
-            description: 'The core dramatic objective and emotional turn of the character',
-          },
-          suggestedTags: {
-            type: Type.ARRAY,
-            items: { type: Type.STRING },
-            description: 'Key performance tags used in this transcript',
-          },
-        },
-        required: ['transcript', 'speaker', 'soundscapeNotes', 'contextRelevance', 'characterIntent'],
-      },
-    },
-  });
-
-  const text = response.text || '{}';
-  const parsed = JSON.parse(text) as ScriptGenerationResult;
-  return parsed;
+function asValidVoice(value: unknown, fallback: VoiceName): VoiceName {
+  return typeof value === 'string' && (VOICE_NAMES as readonly string[]).includes(value)
+    ? (value as VoiceName)
+    : fallback;
 }
 
-export async function createNarratorPersona(params: PersonaRequest): Promise<NarratorConfig> {
-  const parts = buildPersonaParts(params);
-  const response = await ai.models.generateContent({
-    model: 'gemini-3.8-flash',
-    contents: [{ role: 'user', parts }],
-    config: {
-      temperature: 0.8,
-      responseMimeType: 'application/json',
-      responseSchema: {
-        type: Type.OBJECT,
-        properties: {
-          name: { type: Type.STRING },
-          role: { type: Type.STRING },
-          description: { type: Type.STRING },
-          voiceName: {
-            type: Type.STRING,
-            description: `One of ${VOICE_LIST}`,
-          },
-          style: {
-            type: Type.STRING,
-            description: 'Rich style guidance for Gemini 3.8 TTS speechMetadata',
-          },
-        },
-        required: ['name', 'role', 'description', 'voiceName', 'style'],
-      },
-    },
-  });
+function asNonEmptyString(value: unknown, fallback = ''): string {
+  return typeof value === 'string' && value.trim() ? value : fallback;
+}
 
-  const parsed = JSON.parse(response.text || '{}');
-  const voiceName = VOICE_NAMES.includes(parsed.voiceName) ? parsed.voiceName : 'Puck';
+function parseJsonObject(text: string | undefined, label: string): Record<string, unknown> {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text || '');
+  } catch {
+    throw new ProviderValidationError(`${label} returned malformed JSON.`);
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new ProviderValidationError(`${label} did not return a JSON object.`);
+  }
+  return parsed as Record<string, unknown>;
+}
+
+export function validateScriptResult(raw: unknown): ScriptGenerationResult {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new ProviderValidationError('Script response must be an object.');
+  }
+  const obj = raw as Record<string, unknown>;
+  const transcript = typeof obj.transcript === 'string' ? obj.transcript.trim() : '';
+  if (!transcript) {
+    throw new ProviderValidationError('Script response is missing a non-empty transcript.');
+  }
+  const speakerRaw = obj.speaker && typeof obj.speaker === 'object' && !Array.isArray(obj.speaker)
+    ? (obj.speaker as Record<string, unknown>)
+    : {};
+  const speaker = {
+    name: asNonEmptyString(speakerRaw.name, 'Narrator'),
+    voiceName: asValidVoice(speakerRaw.voiceName, 'Puck'),
+    style: asNonEmptyString(speakerRaw.style, 'Dramatic theatrical RPG performance'),
+    role: asNonEmptyString(speakerRaw.role, 'Narrator'),
+    pacing: asNonEmptyString(speakerRaw.pacing, 'Balanced dramatic pacing'),
+  };
+
+  let secondarySpeaker: ScriptGenerationResult['secondarySpeaker'];
+  if (obj.secondarySpeaker && typeof obj.secondarySpeaker === 'object' && !Array.isArray(obj.secondarySpeaker)) {
+    const sec = obj.secondarySpeaker as Record<string, unknown>;
+    const secName = typeof sec.name === 'string' ? sec.name.trim() : '';
+    if (secName) {
+      secondarySpeaker = {
+        name: secName,
+        voiceName: asValidVoice(sec.voiceName, 'Charon'),
+        style: asNonEmptyString(sec.style, 'Dramatic'),
+      };
+    }
+  }
+
+  const suggestedTags = Array.isArray(obj.suggestedTags)
+    ? obj.suggestedTags.filter((tag): tag is string => typeof tag === 'string')
+    : [];
 
   return {
+    transcript: obj.transcript as string,
+    speaker,
+    ...(secondarySpeaker ? { secondarySpeaker } : {}),
+    soundscapeNotes: asNonEmptyString(obj.soundscapeNotes),
+    contextRelevance: asNonEmptyString(obj.contextRelevance),
+    characterIntent: asNonEmptyString(obj.characterIntent),
+    suggestedTags,
+  };
+}
+
+export function validatePersonaResult(raw: unknown): NarratorConfig {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new ProviderValidationError('Persona response must be an object.');
+  }
+  const parsed = raw as Record<string, unknown>;
+  const voiceName = asValidVoice(parsed.voiceName, 'Puck');
+  return {
     id: `narrator_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-    name: parsed.name || 'Custom Voice',
+    name: asNonEmptyString(parsed.name, 'Custom Voice'),
     voiceName,
-    style: parsed.style || 'Expressive theatrical RPG dialogue',
-    role: parsed.role || 'Narrator',
-    description: parsed.description || '',
+    style: asNonEmptyString(parsed.style, 'Expressive theatrical RPG dialogue'),
+    role: asNonEmptyString(parsed.role, 'Narrator'),
+    description: asNonEmptyString(parsed.description),
     isCustom: true,
   };
 }
 
-export async function synthesizeGeminiSpeech(params: SpeechRequest): Promise<{
+export interface ServiceOptions {
+  client?: GeminiClientLike;
+  timeoutMs?: number;
+  maxRetries?: number;
+  baseDelayMs?: number;
+}
+
+export async function generateDramaticScript(
+  params: ScriptRequest,
+  options: ServiceOptions = {},
+): Promise<ScriptGenerationResult> {
+  const { systemInstruction, parts } = buildScriptRequest(params);
+  const client = getClient(options.client);
+  const response = await withTimeoutAndRetry(
+    () =>
+      client.models.generateContent({
+        model: 'gemini-3.8-flash',
+        contents: [{ role: 'user', parts }],
+        config: {
+          systemInstruction,
+          temperature: 0.85,
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              transcript: {
+                type: Type.STRING,
+                description: 'The dramatic speech transcript with vocal bursts <cackle>, delivery notes <said with comedic timing>, and spoken quotes',
+              },
+              speaker: {
+                type: Type.OBJECT,
+                properties: {
+                  name: { type: Type.STRING },
+                  voiceName: {
+                    type: Type.STRING,
+                    description: `Must be one of ${VOICE_LIST}`,
+                  },
+                  style: {
+                    type: Type.STRING,
+                    description: 'Detailed style prompt for Gemini TTS speechMetadata',
+                  },
+                  role: { type: Type.STRING },
+                  pacing: { type: Type.STRING },
+                },
+                required: ['name', 'voiceName', 'style', 'role', 'pacing'],
+              },
+              secondarySpeaker: {
+                type: Type.OBJECT,
+                properties: {
+                  name: { type: Type.STRING },
+                  voiceName: { type: Type.STRING },
+                  style: { type: Type.STRING },
+                },
+              },
+              soundscapeNotes: {
+                type: Type.STRING,
+                description: 'Sensory background context for the DM (faint dripping water, bowstring twang, dying embers)',
+              },
+              contextRelevance: {
+                type: Type.STRING,
+                description: 'How this performance reflects the campaign lore and context documents',
+              },
+              characterIntent: {
+                type: Type.STRING,
+                description: 'The core dramatic objective and emotional turn of the character',
+              },
+              suggestedTags: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+                description: 'Key performance tags used in this transcript',
+              },
+            },
+            required: ['transcript', 'speaker', 'soundscapeNotes', 'contextRelevance', 'characterIntent'],
+          },
+        },
+      }),
+    {
+      timeoutMs: options.timeoutMs ?? 60_000,
+      maxRetries: options.maxRetries ?? 2,
+      baseDelayMs: options.baseDelayMs ?? 250,
+    },
+  );
+
+  const parsed = parseJsonObject(response?.text, 'Script generator');
+  return validateScriptResult(parsed);
+}
+
+export async function createNarratorPersona(
+  params: PersonaRequest,
+  options: ServiceOptions = {},
+): Promise<NarratorConfig> {
+  const { systemInstruction, parts } = buildPersonaRequest(params);
+  const client = getClient(options.client);
+  const response = await withTimeoutAndRetry(
+    () =>
+      client.models.generateContent({
+        model: 'gemini-3.8-flash',
+        contents: [{ role: 'user', parts }],
+        config: {
+          systemInstruction,
+          temperature: 0.8,
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              name: { type: Type.STRING },
+              role: { type: Type.STRING },
+              description: { type: Type.STRING },
+              voiceName: {
+                type: Type.STRING,
+                description: `One of ${VOICE_LIST}`,
+              },
+              style: {
+                type: Type.STRING,
+                description: 'Rich style guidance for Gemini 3.8 TTS speechMetadata',
+              },
+            },
+            required: ['name', 'role', 'description', 'voiceName', 'style'],
+          },
+        },
+      }),
+    {
+      timeoutMs: options.timeoutMs ?? 60_000,
+      maxRetries: options.maxRetries ?? 2,
+      baseDelayMs: options.baseDelayMs ?? 250,
+    },
+  );
+
+  const parsed = parseJsonObject(response?.text, 'Persona generator');
+  return validatePersonaResult(parsed);
+}
+
+export async function synthesizeGeminiSpeech(
+  params: SpeechRequest,
+  options: ServiceOptions = {},
+): Promise<{
   audioBase64: string;
   mimeType: string;
   durationEstimateSec: number;
 }> {
-  const response = await ai.models.generateContent(buildSpeechRequest(params));
+  const client = getClient(options.client);
+  const response = await withTimeoutAndRetry(
+    () => client.models.generateContent(buildSpeechRequest(params)),
+    {
+      timeoutMs: options.timeoutMs ?? 90_000,
+      maxRetries: options.maxRetries ?? 2,
+      baseDelayMs: options.baseDelayMs ?? 250,
+    },
+  );
 
-  const rawData = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
-  if (!rawData) {
-    throw new Error('Gemini TTS did not return audio data in response.');
+  const rawData = response?.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+  if (!rawData || typeof rawData !== 'string') {
+    throw new ProviderValidationError('Gemini TTS did not return audio data.');
   }
 
   const pcmBuffer = Buffer.from(rawData, 'base64');

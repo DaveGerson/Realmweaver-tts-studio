@@ -53,9 +53,24 @@ export const DramaticScriptEditor: React.FC<DramaticScriptEditorProps> = ({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const handleCopy = async () => {
-    await navigator.clipboard.writeText(transcript);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(transcript);
+      } else {
+        const helper = document.createElement('textarea');
+        helper.value = transcript;
+        helper.style.position = 'fixed';
+        helper.style.opacity = '0';
+        document.body.appendChild(helper);
+        helper.select();
+        document.execCommand('copy');
+        document.body.removeChild(helper);
+      }
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
   };
 
   const insertTagAtCursor = (tagStr: string) => {

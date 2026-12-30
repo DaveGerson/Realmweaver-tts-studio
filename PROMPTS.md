@@ -28,7 +28,7 @@ The released templates keep their original voice names and per-task guidance. Wh
 | Stage | Deliverable | What verifies it |
 | --- | --- | --- |
 | Implemented | Explicit server templates, typed speech builder, offline tests and npm lockfile | A fresh install passes the documented checks. A candidate can be validated without activating it. |
-| Next | Separate trusted directions from document parts, validate provider replies at runtime and redact provider errors | Adversarial attachments stay in the input channel. Missing or invalid values produce safe errors with no private text. Evaluate changed requests separately. |
+| Implemented | Loopback Host/Origin guard, separated `systemInstruction`/untrusted data parts, runtime output validation, timeouts/retries, sanitized errors, and dual-speaker synthesis wiring | Offline security/service tests confirm non-loopback `403`, escaped untrusted blocks, validated schemas, retry/timeout behavior, redacted errors, and dual-speaker forwarding. |
 | Next | Record selected versions, content digests and model settings for each take | A reviewer can compare configurations without publishing a document, transcript or recording. |
 | Later | Compare one voice or prompt change at a time on unseen scripts | Blind listening, failure counts, cost and latency accompany the result. Test rollback. |
 | Conditional | Evaluate a LoRA only with an adapter-capable runner and appropriately licensed, consented material | Compare against the same base without the adapter. Pin the base and artifact revisions. Keep weights and data outside Git. |

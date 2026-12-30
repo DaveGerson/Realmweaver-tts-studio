@@ -239,6 +239,15 @@ export default function App() {
           speakerName: activeNarrator.name,
           voiceName: activeNarrator.voiceName,
           style: activeNarrator.style,
+          ...(scriptMeta?.secondarySpeaker?.name?.trim()
+            ? {
+                secondarySpeaker: {
+                  speakerName: scriptMeta.secondarySpeaker.name.trim(),
+                  voiceName: scriptMeta.secondarySpeaker.voiceName,
+                  style: scriptMeta.secondarySpeaker.style,
+                },
+              }
+            : {}),
         }),
       });
 
