@@ -33,11 +33,6 @@ export interface ScriptSpeaker {
 export interface ScriptGenerationResult {
   transcript: string;
   speaker: ScriptSpeaker;
-  secondarySpeaker?: {
-    name: string;
-    voiceName: VoiceName;
-    style: string;
-  };
   soundscapeNotes: string;
   contextRelevance: string;
   characterIntent: string;
@@ -52,8 +47,7 @@ export interface AudioTake {
   speakerName: string;
   voiceName: VoiceName;
   style: string;
-  audioBase64: string;
-  wavUrl: string;
+  wavBlob: Blob;
   durationSec: number;
   notes?: string;
 }

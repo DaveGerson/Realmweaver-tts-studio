@@ -55,6 +55,7 @@ export async function generateDramaticScript(params: {
   optionalText?: string;
   narrator?: NarratorConfig | null;
   dramaticTone?: string;
+  includeSecondarySpeaker?: boolean;
 }): Promise<ScriptGenerationResult> {
   const { contextDocs, instructions, optionalText, narrator, dramaticTone } = params;
 
@@ -150,14 +151,17 @@ Return valid JSON adhering to the schema.
             },
             required: ['name', 'voiceName', 'style', 'role', 'pacing'],
           },
-          secondarySpeaker: {
-            type: Type.OBJECT,
-            properties: {
-              name: { type: Type.STRING },
-              voiceName: { type: Type.STRING },
-              style: { type: Type.STRING },
+          // Existing API clients can request dialogue. Studio uses a single narrator.
+          ...(params.includeSecondarySpeaker !== false && {
+            secondarySpeaker: {
+              type: Type.OBJECT,
+              properties: {
+                name: { type: Type.STRING },
+                voiceName: { type: Type.STRING },
+                style: { type: Type.STRING },
+              },
             },
-          },
+          }),
           soundscapeNotes: {
             type: Type.STRING,
             description: 'Sensory background context for the DM (faint dripping water, bowstring twang, dying embers)',
@@ -290,66 +294,21 @@ export async function synthesizeGeminiSpeech(params: {
 }> {
   const { transcript, speakerName, voiceName, style, secondarySpeaker } = params;
 
-  // Multi-speaker or Single speaker
-  if (secondarySpeaker && secondarySpeaker.speakerName) {
-    // Dual speaker mode with gemini-3.8-flash-tts
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.8-flash-tts',
-      contents: [
-        {
-          role: 'user',
-          parts: [
+  const primaryVoice = { prebuiltVoiceConfig: { voiceName: voiceName || 'Puck' } };
+  const speechConfig = secondarySpeaker?.speakerName
+    ? {
+        multiSpeakerVoiceConfig: {
+          speakerVoiceConfigs: [
+            { speaker: speakerName, voiceConfig: primaryVoice },
             {
-              text: transcript,
-              speechMetadata: {
-                speaker: speakerName,
-                style: style || 'Dramatic theatrical RPG performance',
-              },
+              speaker: secondarySpeaker.speakerName,
+              voiceConfig: { prebuiltVoiceConfig: { voiceName: secondarySpeaker.voiceName || 'Kore' } },
             },
           ],
         },
-      ],
-      config: {
-        responseModalities: ['AUDIO'],
-        speechConfig: {
-          multiSpeakerVoiceConfig: {
-            speakerVoiceConfigs: [
-              {
-                speaker: speakerName,
-                voiceConfig: {
-                  prebuiltVoiceConfig: { voiceName: voiceName || 'Puck' },
-                },
-              },
-              {
-                speaker: secondarySpeaker.speakerName,
-                voiceConfig: {
-                  prebuiltVoiceConfig: { voiceName: secondarySpeaker.voiceName || 'Kore' },
-                },
-              },
-            ],
-          },
-        },
-      },
-    });
+      }
+    : { voiceConfig: primaryVoice };
 
-    const rawData = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
-    if (!rawData) {
-      throw new Error('Gemini TTS did not return audio data in response.');
-    }
-
-    const pcmBuffer = Buffer.from(rawData, 'base64');
-    const wavBuffer = pcmToWav(pcmBuffer, 24000, 1, 16);
-    const audioBase64 = wavBuffer.toString('base64');
-    const durationEstimateSec = Math.max(1, Math.round(pcmBuffer.length / (24000 * 2)));
-
-    return {
-      audioBase64,
-      mimeType: 'audio/wav',
-      durationEstimateSec,
-    };
-  }
-
-  // Single speaker flagship TTS
   const response = await ai.models.generateContent({
     model: 'gemini-3.8-flash-tts',
     contents: [
@@ -368,11 +327,7 @@ export async function synthesizeGeminiSpeech(params: {
     ],
     config: {
       responseModalities: ['AUDIO'],
-      speechConfig: {
-        voiceConfig: {
-          prebuiltVoiceConfig: { voiceName: voiceName || 'Puck' },
-        },
-      },
+      speechConfig,
     },
   });
 

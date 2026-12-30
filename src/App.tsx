@@ -153,6 +153,7 @@ export default function App() {
           optionalText,
           narrator: activeNarrator,
           dramaticTone,
+          includeSecondarySpeaker: false,
         }),
       });
 
@@ -165,7 +166,6 @@ export default function App() {
       setScriptMeta({
         transcript: data.transcript,
         speaker: data.speaker,
-        secondarySpeaker: data.secondarySpeaker,
         soundscapeNotes: data.soundscapeNotes,
         contextRelevance: data.contextRelevance,
         characterIntent: data.characterIntent,
@@ -247,15 +247,12 @@ export default function App() {
         throw new Error(data.error || 'Failed to synthesize speech.');
       }
 
-      // Convert base64 audio to WAV Blob URL
+      // Keep just the decoded WAV in the reel.
       const byteCharacters = atob(data.audioBase64);
-      const byteNumbers = new Array(byteCharacters.length);
+      const wavBytes = new Uint8Array(byteCharacters.length);
       for (let i = 0; i < byteCharacters.length; i++) {
-        byteNumbers[i] = byteCharacters.charCodeAt(i);
+        wavBytes[i] = byteCharacters.charCodeAt(i);
       }
-      const byteArray = new Uint8Array(byteNumbers);
-      const wavBlob = new Blob([byteArray], { type: 'audio/wav' });
-      const wavUrl = URL.createObjectURL(wavBlob);
 
       const newTakeNumber = takes.length + 1;
       const now = new Date();
@@ -269,8 +266,7 @@ export default function App() {
         speakerName: activeNarrator.name,
         voiceName: activeNarrator.voiceName,
         style: activeNarrator.style,
-        audioBase64: data.audioBase64,
-        wavUrl,
+        wavBlob: new Blob([wavBytes], { type: 'audio/wav' }),
         durationSec: data.durationEstimateSec || 4,
       };
 

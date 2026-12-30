@@ -38,26 +38,18 @@ export const AudioStudioPlayer: React.FC<AudioStudioPlayerProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const animationFrameRef = useRef<number | null>(null);
 
-  // Initialize or update audio when currentTake changes
-  useEffect(() => {
-    if (!currentTake) return;
-
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current.src = currentTake.wavUrl;
-      audioRef.current.load();
-      setIsPlaying(false);
-      setCurrentTime(0);
-    }
-  }, [currentTake?.id]);
-
-  // Audio event listeners
+  // Only the selected take needs a URL for playback and download.
   useEffect(() => {
     const audio = audioRef.current;
-    if (!audio) return;
+    if (!audio || !currentTake) return;
+
+    const wavUrl = URL.createObjectURL(currentTake.wavBlob);
+    setIsPlaying(false);
+    setCurrentTime(0);
+    setDuration(currentTake.durationSec);
 
     const handleLoadedMetadata = () => {
-      setDuration(audio.duration || currentTake?.durationSec || 0);
+      setDuration(audio.duration || currentTake.durationSec);
     };
 
     const handleTimeUpdate = () => {
@@ -72,11 +64,16 @@ export const AudioStudioPlayer: React.FC<AudioStudioPlayerProps> = ({
     audio.addEventListener('loadedmetadata', handleLoadedMetadata);
     audio.addEventListener('timeupdate', handleTimeUpdate);
     audio.addEventListener('ended', handleEnded);
+    audio.src = wavUrl;
 
     return () => {
       audio.removeEventListener('loadedmetadata', handleLoadedMetadata);
       audio.removeEventListener('timeupdate', handleTimeUpdate);
       audio.removeEventListener('ended', handleEnded);
+      audio.pause();
+      audio.removeAttribute('src');
+      audio.load();
+      URL.revokeObjectURL(wavUrl);
     };
   }, [currentTake]);
 
@@ -199,9 +196,10 @@ export const AudioStudioPlayer: React.FC<AudioStudioPlayerProps> = ({
   };
 
   const handleDownloadWav = () => {
-    if (!currentTake) return;
+    const wavUrl = audioRef.current?.src;
+    if (!currentTake || !wavUrl) return;
     const a = document.createElement('a');
-    a.href = currentTake.wavUrl;
+    a.href = wavUrl;
     a.download = `realmweaver_take_${currentTake.takeNumber}_${currentTake.speakerName.replace(/\s+/g, '_')}.wav`;
     document.body.appendChild(a);
     a.click();

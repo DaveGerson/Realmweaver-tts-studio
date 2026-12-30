@@ -41,6 +41,7 @@ app.post('/api/generate-dramatic-script', async (req, res) => {
       optionalText,
       narrator,
       dramaticTone,
+      includeSecondarySpeaker: req.body.includeSecondarySpeaker,
     });
     res.json({ success: true, ...result });
   } catch (err: any) {
