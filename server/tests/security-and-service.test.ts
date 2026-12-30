@@ -5,10 +5,12 @@ import { createApp } from '../../server.ts';
 import {
   ProviderValidationError,
   createNarratorPersona,
+  estimateCostUsd,
   generateDramaticScript,
   synthesizeGeminiSpeech,
   validateScriptResult,
   withTimeoutAndRetry,
+  type CallTelemetry,
 } from '../geminiService.ts';
 import { buildPersonaRequest, buildScriptRequest } from '../prompts/index.ts';
 import { isLoopbackHost, isLoopbackOrigin } from '../security.ts';
@@ -315,3 +317,94 @@ test('POST /api/synthesize-speech forwards secondarySpeaker through to service',
     await new Promise<void>((r) => server.close(() => r()));
   }
 });
+
+test('service functions emit structured CallTelemetry with cost/tokens and never leak prompt text', async () => {
+  const events: CallTelemetry[] = [];
+  const onTelemetry = (ev: CallTelemetry) => {
+    events.push(ev);
+  };
+  const secretPhrase = 'SUPER_SECRET_CAMPAIGN_TEXT_XYZ';
+
+  const scriptClient = {
+    models: {
+      generateContent: async () => ({
+        text: JSON.stringify({
+          transcript: secretPhrase,
+          speaker: { name: 'Guide', voiceName: 'Puck', style: 'calm', role: 'Narrator', pacing: 'steady' },
+        }),
+        usageMetadata: { promptTokenCount: 1000, candidatesTokenCount: 200, thoughtsTokenCount: 100 },
+      }),
+    },
+  };
+  await generateDramaticScript(
+    { contextDocs: [], instructions: secretPhrase },
+    { client: scriptClient, maxRetries: 0, onTelemetry },
+  );
+
+  const personaClient = {
+    models: {
+      generateContent: async () => ({
+        text: JSON.stringify({ name: 'Bram', role: 'Host', description: 'Warm', voiceName: 'Charon', style: 'deep' }),
+        usageMetadata: { promptTokenCount: 500, candidatesTokenCount: 100 },
+      }),
+    },
+  };
+  await createNarratorPersona(
+    { conceptPrompt: secretPhrase },
+    { client: personaClient, maxRetries: 0, onTelemetry },
+  );
+
+  const speechClient = {
+    models: {
+      generateContent: async () => ({
+        candidates: [{ content: { parts: [{ inlineData: { data: Buffer.alloc(4800).toString('base64') } }] } }],
+        usageMetadata: { promptTokenCount: 400, candidatesTokenCount: 50 },
+      }),
+    },
+  };
+  await synthesizeGeminiSpeech(
+    { transcript: secretPhrase, speakerName: 'Guide', voiceName: 'Puck', style: 'calm' },
+    { client: speechClient, maxRetries: 0, onTelemetry },
+  );
+
+  const failingClient = {
+    models: {
+      generateContent: async () => {
+        const err: any = new Error(`boom ${secretPhrase}`);
+        err.status = 400;
+        throw err;
+      },
+    },
+  };
+  await assert.rejects(
+    generateDramaticScript(
+      { contextDocs: [], instructions: secretPhrase },
+      { client: failingClient, maxRetries: 0, onTelemetry },
+    ),
+  );
+
+  assert.equal(events.length, 4);
+  assert.equal(events[0].operation, 'generate_script');
+  assert.equal(events[0].status, 'ok');
+  assert.equal(events[0].promptTokens, 1000);
+  assert.equal(events[0].outputTokens, 200);
+  assert.equal(events[0].thoughtTokens, 100);
+  assert.equal(events[0].estimatedCostUsd, estimateCostUsd('gemini-3.8-flash', 1000, 200, 100));
+  assert.ok(events[0].latencyMs >= 0);
+
+  assert.equal(events[1].operation, 'create_persona');
+  assert.equal(events[1].status, 'ok');
+  assert.equal(events[1].estimatedCostUsd, estimateCostUsd('gemini-3.8-flash', 500, 100, 0));
+
+  assert.equal(events[2].operation, 'synthesize_speech');
+  assert.equal(events[2].status, 'ok');
+  assert.equal(events[2].promptTokens, 400);
+  assert.equal(events[2].outputTokens, 50);
+
+  assert.equal(events[3].operation, 'generate_script');
+  assert.equal(events[3].status, 'error');
+  assert.equal(events[3].errorCode, 'HTTP_400');
+
+  assert.equal(JSON.stringify(events).includes(secretPhrase), false);
+});
+

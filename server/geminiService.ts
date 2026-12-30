@@ -223,19 +223,89 @@ export interface ServiceOptions {
   timeoutMs?: number;
   maxRetries?: number;
   baseDelayMs?: number;
+  onTelemetry?: (event: CallTelemetry) => void;
+}
+
+export interface CallTelemetry {
+  operation: 'generate_script' | 'create_persona' | 'synthesize_speech';
+  model: string;
+  status: 'ok' | 'error';
+  latencyMs: number;
+  promptTokens: number;
+  outputTokens: number;
+  thoughtTokens: number;
+  estimatedCostUsd: number;
+  errorCode?: string;
+}
+
+export const MODEL_PRICING_PER_M: Readonly<Record<string, { input: number; output: number }>> = {
+  'gemini-3.8-flash': { input: 0.3, output: 2.5 },
+  'gemini-3.8-flash-tts': { input: 0.5, output: 10.0 },
+  'gemini-2.5-flash-preview-tts': { input: 0.5, output: 10.0 },
+};
+
+function asTokenCount(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.trunc(value) : 0;
+}
+
+export function extractUsage(response: any): {
+  promptTokens: number;
+  outputTokens: number;
+  thoughtTokens: number;
+} {
+  const meta = response?.usageMetadata;
+  return {
+    promptTokens: asTokenCount(meta?.promptTokenCount),
+    outputTokens: asTokenCount(meta?.candidatesTokenCount),
+    thoughtTokens: asTokenCount(meta?.thoughtsTokenCount),
+  };
+}
+
+export function estimateCostUsd(
+  model: string,
+  promptTokens: number,
+  outputTokens: number,
+  thoughtTokens = 0,
+): number {
+  const rates = MODEL_PRICING_PER_M[model];
+  if (!rates) return 0;
+  const usd = (promptTokens * rates.input + (outputTokens + thoughtTokens) * rates.output) / 1_000_000;
+  return Math.round(usd * 1_000_000) / 1_000_000;
+}
+
+function errorCodeOf(err: unknown): string {
+  if (err && typeof err === 'object') {
+    const rec = err as Record<string, unknown>;
+    if (typeof rec.code === 'string' && rec.code) return rec.code;
+    if (typeof rec.status === 'number') return `HTTP_${rec.status}`;
+    if (typeof rec.name === 'string' && rec.name) return rec.name;
+  }
+  return 'UNKNOWN_ERROR';
+}
+
+function emitTelemetry(event: CallTelemetry, onTelemetry?: (event: CallTelemetry) => void): void {
+  if (onTelemetry) {
+    onTelemetry(event);
+    return;
+  }
+  console.info(JSON.stringify({ event: 'tts_studio.gemini_call', ...event }));
 }
 
 export async function generateDramaticScript(
   params: ScriptRequest,
   options: ServiceOptions = {},
 ): Promise<ScriptGenerationResult> {
+  const model = 'gemini-3.8-flash';
+  const startedAt = Date.now();
   const { systemInstruction, parts } = buildScriptRequest(params);
   const client = getClient(options.client);
-  const response = await withTimeoutAndRetry(
-    () =>
-      client.models.generateContent({
-        model: 'gemini-3.8-flash',
-        contents: [{ role: 'user', parts }],
+  let response: any;
+  try {
+    response = await withTimeoutAndRetry(
+      () =>
+        client.models.generateContent({
+          model,
+          contents: [{ role: 'user', parts }],
         config: {
           systemInstruction,
           temperature: 0.85,
@@ -294,60 +364,120 @@ export async function generateDramaticScript(
           },
         },
       }),
-    {
-      timeoutMs: options.timeoutMs ?? 60_000,
-      maxRetries: options.maxRetries ?? 2,
-      baseDelayMs: options.baseDelayMs ?? 250,
-    },
-  );
-
-  const parsed = parseJsonObject(response?.text, 'Script generator');
-  return validateScriptResult(parsed);
+      {
+        timeoutMs: options.timeoutMs ?? 60_000,
+        maxRetries: options.maxRetries ?? 2,
+        baseDelayMs: options.baseDelayMs ?? 250,
+      },
+    );
+    const parsed = parseJsonObject(response?.text, 'Script generator');
+    const result = validateScriptResult(parsed);
+    const usage = extractUsage(response);
+    emitTelemetry(
+      {
+        operation: 'generate_script',
+        model,
+        status: 'ok',
+        latencyMs: Math.max(0, Date.now() - startedAt),
+        ...usage,
+        estimatedCostUsd: estimateCostUsd(model, usage.promptTokens, usage.outputTokens, usage.thoughtTokens),
+      },
+      options.onTelemetry,
+    );
+    return result;
+  } catch (err) {
+    const usage = extractUsage(response);
+    emitTelemetry(
+      {
+        operation: 'generate_script',
+        model,
+        status: 'error',
+        latencyMs: Math.max(0, Date.now() - startedAt),
+        ...usage,
+        estimatedCostUsd: estimateCostUsd(model, usage.promptTokens, usage.outputTokens, usage.thoughtTokens),
+        errorCode: errorCodeOf(err),
+      },
+      options.onTelemetry,
+    );
+    throw err;
+  }
 }
 
 export async function createNarratorPersona(
   params: PersonaRequest,
   options: ServiceOptions = {},
 ): Promise<NarratorConfig> {
+  const model = 'gemini-3.8-flash';
+  const startedAt = Date.now();
   const { systemInstruction, parts } = buildPersonaRequest(params);
   const client = getClient(options.client);
-  const response = await withTimeoutAndRetry(
-    () =>
-      client.models.generateContent({
-        model: 'gemini-3.8-flash',
-        contents: [{ role: 'user', parts }],
-        config: {
-          systemInstruction,
-          temperature: 0.8,
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              name: { type: Type.STRING },
-              role: { type: Type.STRING },
-              description: { type: Type.STRING },
-              voiceName: {
-                type: Type.STRING,
-                description: `One of ${VOICE_LIST}`,
+  let response: any;
+  try {
+    response = await withTimeoutAndRetry(
+      () =>
+        client.models.generateContent({
+          model,
+          contents: [{ role: 'user', parts }],
+          config: {
+            systemInstruction,
+            temperature: 0.8,
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                name: { type: Type.STRING },
+                role: { type: Type.STRING },
+                description: { type: Type.STRING },
+                voiceName: {
+                  type: Type.STRING,
+                  description: `One of ${VOICE_LIST}`,
+                },
+                style: {
+                  type: Type.STRING,
+                  description: 'Rich style guidance for Gemini 3.8 TTS speechMetadata',
+                },
               },
-              style: {
-                type: Type.STRING,
-                description: 'Rich style guidance for Gemini 3.8 TTS speechMetadata',
-              },
+              required: ['name', 'role', 'description', 'voiceName', 'style'],
             },
-            required: ['name', 'role', 'description', 'voiceName', 'style'],
           },
-        },
-      }),
-    {
-      timeoutMs: options.timeoutMs ?? 60_000,
-      maxRetries: options.maxRetries ?? 2,
-      baseDelayMs: options.baseDelayMs ?? 250,
-    },
-  );
-
-  const parsed = parseJsonObject(response?.text, 'Persona generator');
-  return validatePersonaResult(parsed);
+        }),
+      {
+        timeoutMs: options.timeoutMs ?? 60_000,
+        maxRetries: options.maxRetries ?? 2,
+        baseDelayMs: options.baseDelayMs ?? 250,
+      },
+    );
+    const parsed = parseJsonObject(response?.text, 'Persona generator');
+    const result = validatePersonaResult(parsed);
+    const usage = extractUsage(response);
+    emitTelemetry(
+      {
+        operation: 'create_persona',
+        model,
+        status: 'ok',
+        latencyMs: Math.max(0, Date.now() - startedAt),
+        ...usage,
+        estimatedCostUsd: estimateCostUsd(model, usage.promptTokens, usage.outputTokens, usage.thoughtTokens),
+      },
+      options.onTelemetry,
+    );
+    return result;
+  } catch (err) {
+    const usage = extractUsage(response);
+    emitTelemetry(
+      {
+        operation: 'create_persona',
+        model,
+        status: 'error',
+        latencyMs: Math.max(0, Date.now() - startedAt),
+        ...usage,
+        estimatedCostUsd: estimateCostUsd(model, usage.promptTokens, usage.outputTokens, usage.thoughtTokens),
+        errorCode: errorCodeOf(err),
+      },
+      options.onTelemetry,
+    );
+    throw err;
+  }
 }
 
 export async function synthesizeGeminiSpeech(
@@ -358,29 +488,62 @@ export async function synthesizeGeminiSpeech(
   mimeType: string;
   durationEstimateSec: number;
 }> {
+  const startedAt = Date.now();
+  const request = buildSpeechRequest(params);
+  const model = typeof request?.model === 'string' ? request.model : 'gemini-3.8-flash-tts';
   const client = getClient(options.client);
-  const response = await withTimeoutAndRetry(
-    () => client.models.generateContent(buildSpeechRequest(params)),
-    {
-      timeoutMs: options.timeoutMs ?? 90_000,
-      maxRetries: options.maxRetries ?? 2,
-      baseDelayMs: options.baseDelayMs ?? 250,
-    },
-  );
+  let response: any;
+  try {
+    response = await withTimeoutAndRetry(
+      () => client.models.generateContent(request),
+      {
+        timeoutMs: options.timeoutMs ?? 90_000,
+        maxRetries: options.maxRetries ?? 2,
+        baseDelayMs: options.baseDelayMs ?? 250,
+      },
+    );
 
-  const rawData = response?.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
-  if (!rawData || typeof rawData !== 'string') {
-    throw new ProviderValidationError('Gemini TTS did not return audio data.');
+    const rawData = response?.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+    if (!rawData || typeof rawData !== 'string') {
+      throw new ProviderValidationError('Gemini TTS did not return audio data.');
+    }
+
+    const pcmBuffer = Buffer.from(rawData, 'base64');
+    const wavBuffer = pcmToWav(pcmBuffer, 24000, 1, 16);
+    const audioBase64 = wavBuffer.toString('base64');
+    const durationEstimateSec = Math.max(1, Math.round(pcmBuffer.length / (24000 * 2)));
+    const usage = extractUsage(response);
+    emitTelemetry(
+      {
+        operation: 'synthesize_speech',
+        model,
+        status: 'ok',
+        latencyMs: Math.max(0, Date.now() - startedAt),
+        ...usage,
+        estimatedCostUsd: estimateCostUsd(model, usage.promptTokens, usage.outputTokens, usage.thoughtTokens),
+      },
+      options.onTelemetry,
+    );
+
+    return {
+      audioBase64,
+      mimeType: 'audio/wav',
+      durationEstimateSec,
+    };
+  } catch (err) {
+    const usage = extractUsage(response);
+    emitTelemetry(
+      {
+        operation: 'synthesize_speech',
+        model,
+        status: 'error',
+        latencyMs: Math.max(0, Date.now() - startedAt),
+        ...usage,
+        estimatedCostUsd: estimateCostUsd(model, usage.promptTokens, usage.outputTokens, usage.thoughtTokens),
+        errorCode: errorCodeOf(err),
+      },
+      options.onTelemetry,
+    );
+    throw err;
   }
-
-  const pcmBuffer = Buffer.from(rawData, 'base64');
-  const wavBuffer = pcmToWav(pcmBuffer, 24000, 1, 16);
-  const audioBase64 = wavBuffer.toString('base64');
-  const durationEstimateSec = Math.max(1, Math.round(pcmBuffer.length / (24000 * 2)));
-
-  return {
-    audioBase64,
-    mimeType: 'audio/wav',
-    durationEstimateSec,
-  };
 }
