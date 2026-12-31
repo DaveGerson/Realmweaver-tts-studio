@@ -1,10 +1,15 @@
+import { GenerationNotice, type ServiceState } from './GenerationNotice.tsx';
+import { StudioDialog } from './StudioDialog.tsx';
 import React, { useState } from 'react';
-import { User, Wand2, Volume2, Edit3, Plus, Check, Sparkles, X, Shield, Skull, Flame, Feather, Eye } from 'lucide-react';
+import { User, Wand2, Edit3, Check, Sparkles, X, Shield, Skull, Flame, Feather, Eye, AlertCircle } from 'lucide-react';
 import type { NarratorConfig, VoiceName } from '../types/index.ts';
 import { VOICE_NAMES, VOICE_LIST } from '../../shared/voices.ts';
 import { VOICE_DESCRIPTIONS } from '../data/voiceDescriptions.ts';
 
 interface NarratorSelectorProps {
+  service: ServiceState;
+  onCheck: () => void;
+  sources: React.ReactNode;
   narrators: NarratorConfig[];
   selectedNarratorId: string;
   onSelectNarrator: (id: string) => void;
@@ -15,6 +20,9 @@ interface NarratorSelectorProps {
 }
 
 export const NarratorSelector: React.FC<NarratorSelectorProps> = ({
+  service,
+  onCheck,
+  sources,
   narrators,
   selectedNarratorId,
   onSelectNarrator,
@@ -26,19 +34,29 @@ export const NarratorSelector: React.FC<NarratorSelectorProps> = ({
   const [showAiModal, setShowAiModal] = useState(false);
   const [conceptPrompt, setConceptPrompt] = useState('');
   const [isEditingCustom, setIsEditingCustom] = useState(false);
+  const [generateError, setGenerateError] = useState<string | null>(null);
 
   const selectedNarrator = narrators.find((n) => n.id === selectedNarratorId) || narrators[0];
 
+  const closeAiModal = () => {
+    setShowAiModal(false);
+    setGenerateError(null);
+  };
+
   const handleAiGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
+    setGenerateError(null);
     try {
       const created = await onRequestGenerateNarrator(conceptPrompt);
       onAddNarrator(created);
       onSelectNarrator(created.id);
-      setShowAiModal(false);
+      closeAiModal();
       setConceptPrompt('');
     } catch (err) {
       console.error(err);
+      setGenerateError(
+        err instanceof Error && err.message ? err.message : 'Failed to create narrator.'
+      );
     }
   };
 
@@ -61,7 +79,7 @@ export const NarratorSelector: React.FC<NarratorSelectorProps> = ({
 
   return (
     <div className="bg-[#121520] border border-slate-800 rounded-xl p-4 shadow-md">
-      <div className="flex items-center justify-between mb-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center justify-between mb-3">
         <div>
           <div className="flex items-center gap-2">
             <span className="w-6 h-6 rounded-md bg-amber-500/10 text-amber-400 flex items-center justify-center text-xs font-bold">
@@ -76,11 +94,15 @@ export const NarratorSelector: React.FC<NarratorSelectorProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
-            onClick={() => setShowAiModal(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-amber-300 bg-amber-950/40 hover:bg-amber-900/50 border border-amber-600/50 rounded-lg transition-colors cursor-pointer shadow-sm"
+            disabled={service !== 'ready'}
+            onClick={() => {
+              setGenerateError(null);
+              setShowAiModal(true);
+            }}
+            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-amber-300 bg-amber-950/40 hover:bg-amber-900/50 border border-amber-600/50 rounded-lg transition-colors cursor-pointer shadow-sm disabled:opacity-60 disabled:cursor-not-allowed"
           >
             <Wand2 className="w-3.5 h-3.5 text-amber-400" />
             <span>Ask AI to Create Narrator</span>
@@ -88,21 +110,31 @@ export const NarratorSelector: React.FC<NarratorSelectorProps> = ({
         </div>
       </div>
 
+      <GenerationNotice service={service} onCheck={onCheck} />
+
       {/* Narrators Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 mb-3">
+      <div role="radiogroup" aria-label="Narrator" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 mb-3">
         {narrators.map((narrator) => {
           const isSelected = narrator.id === selectedNarratorId;
           const voiceInfo = VOICE_DESCRIPTIONS[narrator.voiceName];
           return (
             <div
               key={narrator.id}
-              onClick={() => onSelectNarrator(narrator.id)}
-              className={`p-3 rounded-lg border text-left transition-all cursor-pointer relative flex flex-col justify-between ${
+              className={`p-3 rounded-lg border text-left transition-all has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-amber-300 relative flex flex-col justify-between ${
                 isSelected
                   ? 'bg-amber-950/30 border-amber-500/80 shadow-sm shadow-amber-950/40 ring-1 ring-amber-500/30'
                   : 'bg-slate-900/50 border-slate-800/80 hover:border-slate-700'
               }`}
             >
+              <input
+                type="radio"
+                name="narrator"
+                value={narrator.id}
+                aria-label={`${narrator.name || 'Unnamed speaker'}, voice ${narrator.voiceName}`}
+                checked={isSelected}
+                onChange={() => onSelectNarrator(narrator.id)}
+                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+              />
               <div>
                 <div className="flex items-start justify-between gap-2 mb-1.5">
                   <div className="flex items-center gap-2">
@@ -147,7 +179,7 @@ export const NarratorSelector: React.FC<NarratorSelectorProps> = ({
         <div className="mt-3 p-3.5 rounded-lg bg-slate-900/80 border border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="flex-1">
             <div className="flex items-center gap-2 flex-wrap mb-1">
-              <span className="text-xs font-bold text-amber-200">
+              <span role="status" className="text-xs font-bold text-amber-200">
                 Active Speaker: {selectedNarrator.name}
               </span>
               <span className="text-[11px] font-mono text-slate-300 px-2 py-0.5 rounded bg-slate-800 border border-slate-700">
@@ -165,6 +197,7 @@ export const NarratorSelector: React.FC<NarratorSelectorProps> = ({
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
+              aria-expanded={isEditingCustom}
               onClick={() => setIsEditingCustom(!isEditingCustom)}
               className="flex items-center gap-1 px-2.5 py-1.5 text-xs text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-md border border-slate-700 transition-colors cursor-pointer"
             >
@@ -184,10 +217,11 @@ export const NarratorSelector: React.FC<NarratorSelectorProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-[11px] font-medium text-slate-300 mb-1">
+              <label htmlFor="speaker-name" className="block text-[11px] font-medium text-slate-300 mb-1">
                 Speaker Name
               </label>
               <input
+                id="speaker-name"
                 type="text"
                 value={selectedNarrator.name}
                 onChange={(e) =>
@@ -198,10 +232,11 @@ export const NarratorSelector: React.FC<NarratorSelectorProps> = ({
             </div>
 
             <div>
-              <label className="block text-[11px] font-medium text-slate-300 mb-1">
+              <label htmlFor="speaker-voice" className="block text-[11px] font-medium text-slate-300 mb-1">
                 Underlying Google Prebuilt Voice
               </label>
               <select
+                id="speaker-voice"
                 value={selectedNarrator.voiceName}
                 onChange={(e) =>
                   onUpdateNarrator({
@@ -219,10 +254,11 @@ export const NarratorSelector: React.FC<NarratorSelectorProps> = ({
           </div>
 
           <div>
-            <label className="block text-[11px] font-medium text-slate-300 mb-1">
+            <label htmlFor="speaker-style" className="block text-[11px] font-medium text-slate-300 mb-1">
               Gemini TTS speechMetadata Style Prompt
             </label>
             <textarea
+              id="speaker-style"
               value={selectedNarrator.style}
               onChange={(e) =>
                 onUpdateNarrator({ ...selectedNarrator, style: e.target.value })
@@ -230,7 +266,7 @@ export const NarratorSelector: React.FC<NarratorSelectorProps> = ({
               rows={2}
               className="w-full bg-[#131622] border border-slate-700 rounded-lg p-2.5 text-xs text-slate-100 focus:outline-none focus:border-amber-500 font-mono"
             />
-            <p className="text-[10px] text-slate-500 mt-1">
+            <p className="text-[10px] text-slate-400 mt-1">
               Passed directly to Gemini 3.8 Flash TTS speechMetadata.style to modulate vocal delivery and emotional cadence.
             </p>
           </div>
@@ -239,7 +275,7 @@ export const NarratorSelector: React.FC<NarratorSelectorProps> = ({
 
       {/* AI Generate Narrator Modal */}
       {showAiModal && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <StudioDialog labelledBy="narrator-dialog-heading" onClose={closeAiModal} compact>
           <form
             onSubmit={handleAiGenerate}
             className="bg-[#131622] border border-slate-700 rounded-xl max-w-lg w-full flex flex-col shadow-2xl"
@@ -247,13 +283,14 @@ export const NarratorSelector: React.FC<NarratorSelectorProps> = ({
             <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Wand2 className="w-4 h-4 text-amber-400" />
-                <h3 className="font-cinzel text-sm font-bold text-amber-200">
+                <h3 id="narrator-dialog-heading" className="font-cinzel text-sm font-bold text-amber-200">
                   Ask AI to Create Narrator / Speaker
                 </h3>
               </div>
               <button
                 type="button"
-                onClick={() => setShowAiModal(false)}
+                aria-label="Close narrator creator"
+                onClick={closeAiModal}
                 className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800"
               >
                 <X className="w-4 h-4" />
@@ -266,20 +303,32 @@ export const NarratorSelector: React.FC<NarratorSelectorProps> = ({
               </p>
 
               <div>
-                <label className="block text-xs font-medium text-slate-200 mb-1">
+                <label htmlFor="persona-concept" className="block text-xs font-medium text-slate-200 mb-1">
                   Persona Concept / Prompt (Optional)
                 </label>
                 <textarea
+                  id="persona-concept"
                   value={conceptPrompt}
                   onChange={(e) => setConceptPrompt(e.target.value)}
                   rows={3}
                   placeholder="e.g. A weary sentient dungeon mimic pretending to be a chest, or an ancient elven archivist who secretly cheers for monsters..."
-                  className="w-full bg-[#0c0e16] border border-slate-700 rounded-lg p-3 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500 font-sans leading-relaxed"
+                  className="w-full bg-[#0c0e16] border border-slate-700 rounded-lg p-3 text-xs text-slate-100 placeholder-slate-400 focus:outline-none focus:border-amber-500 font-sans leading-relaxed"
                 />
-                <p className="text-[11px] text-slate-500 mt-1">
+                <p className="text-[11px] text-slate-400 mt-1">
                   Leave blank to let Gemini automatically invent the most fitting NPC from your active context documents!
                 </p>
               </div>
+
+              {sources}
+              {generateError && (
+                <div
+                  role="alert"
+                  className="p-3 rounded-lg bg-red-950/60 border border-red-800/80 text-xs text-red-200 flex items-start gap-2"
+                >
+                  <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                  <span>{generateError}</span>
+                </div>
+              )}
 
               <div className="p-3 rounded-lg bg-amber-950/20 border border-amber-900/40 text-[11px] text-amber-300/90 flex items-start gap-2">
                 <Sparkles className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
@@ -292,7 +341,7 @@ export const NarratorSelector: React.FC<NarratorSelectorProps> = ({
             <div className="px-5 py-3 border-t border-slate-800 flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setShowAiModal(false)}
+                onClick={closeAiModal}
                 className="px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800 rounded-lg cursor-pointer"
                 disabled={isGeneratingNarrator}
               >
@@ -311,13 +360,13 @@ export const NarratorSelector: React.FC<NarratorSelectorProps> = ({
                 ) : (
                   <>
                     <Wand2 className="w-3.5 h-3.5" />
-                    <span>Create Narrator</span>
+                    <span>{generateError ? 'Retry' : 'Create Narrator'}</span>
                   </>
                 )}
               </button>
             </div>
           </form>
-        </div>
+        </StudioDialog>
       )}
     </div>
   );

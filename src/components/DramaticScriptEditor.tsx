@@ -1,3 +1,4 @@
+import { GenerationNotice, type ServiceState } from './GenerationNotice.tsx';
 import React, { useState, useRef } from 'react';
 import {
   Sparkles,
@@ -15,6 +16,11 @@ import {
 import { ScriptGenerationResult } from '../types/index.ts';
 
 interface DramaticScriptEditorProps {
+  service: ServiceState;
+  onCheck: () => void;
+  sources: React.ReactNode;
+  scriptError: string | null;
+  audioError: string | null;
   transcript: string;
   onChangeTranscript: (val: string) => void;
   scriptMeta: ScriptGenerationResult | null;
@@ -40,6 +46,11 @@ const QUICK_TAGS = [
 ];
 
 export const DramaticScriptEditor: React.FC<DramaticScriptEditorProps> = ({
+  service,
+  onCheck,
+  sources,
+  scriptError,
+  audioError,
   transcript,
   onChangeTranscript,
   scriptMeta,
@@ -96,7 +107,7 @@ export const DramaticScriptEditor: React.FC<DramaticScriptEditorProps> = ({
   const renderHighlightedTranscript = (text: string) => {
     if (!text.trim()) {
       return (
-        <span className="text-slate-500 italic">
+        <span className="text-slate-400 italic">
           No transcript generated yet. Click &quot;Generate Dramatic Script&quot; above or type your text.
         </span>
       );
@@ -163,7 +174,7 @@ export const DramaticScriptEditor: React.FC<DramaticScriptEditorProps> = ({
   return (
     <div className="bg-[#121520] border border-slate-800 rounded-xl p-4 shadow-md">
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 mb-3">
         <div>
           <div className="flex items-center gap-2">
             <span className="w-6 h-6 rounded-md bg-amber-500/10 text-amber-400 flex items-center justify-center text-xs font-bold">
@@ -176,14 +187,15 @@ export const DramaticScriptEditor: React.FC<DramaticScriptEditorProps> = ({
           <p className="text-xs text-slate-400 mt-0.5">
             Gemini 3.8 embeds expressive vocal bursts &lt;cackle&gt;, timing cues &lt;said with comedic timing&gt;, and character pathos.
           </p>
+          {sources}
         </div>
 
         {/* Primary Generator Action Button */}
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
             onClick={onGenerateScript}
-            disabled={isGeneratingScript}
+            disabled={isGeneratingScript || service !== 'ready'}
             className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-950 bg-gradient-to-r from-amber-400 via-amber-500 to-amber-600 hover:from-amber-300 hover:to-amber-500 rounded-lg shadow-md shadow-amber-950/50 transition-all cursor-pointer disabled:opacity-50"
           >
             {isGeneratingScript ? (
@@ -201,6 +213,8 @@ export const DramaticScriptEditor: React.FC<DramaticScriptEditorProps> = ({
         </div>
       </div>
 
+      <GenerationNotice service={service} onCheck={onCheck} error={scriptError} onRetry={onGenerateScript} />
+
       {/* Quick Markup Inserter Bar */}
       <div className="mb-3 p-2.5 rounded-lg bg-slate-900/90 border border-slate-800">
         <div className="flex items-center justify-between mb-1.5">
@@ -208,7 +222,7 @@ export const DramaticScriptEditor: React.FC<DramaticScriptEditorProps> = ({
             <Tag className="w-3 h-3 text-amber-400" />
             <span>Dramatic Markup Inserters (Click to insert into script):</span>
           </div>
-          <span className="text-[10px] text-slate-500 font-mono">Gemini 3.8 TTS Tokens</span>
+          <span className="text-[10px] text-slate-400 font-mono">Gemini 3.8 TTS Tokens</span>
         </div>
 
         <div className="flex flex-wrap gap-1.5">
@@ -227,7 +241,7 @@ export const DramaticScriptEditor: React.FC<DramaticScriptEditorProps> = ({
       </div>
 
       {/* View Mode & Actions Header */}
-      <div className="flex items-center justify-between mb-2">
+      <div className="flex flex-wrap gap-2 items-center justify-between mb-2">
         <div className="flex items-center gap-1 bg-slate-900 p-0.5 rounded-lg border border-slate-800 text-xs">
           <button
             type="button"
@@ -274,12 +288,13 @@ export const DramaticScriptEditor: React.FC<DramaticScriptEditorProps> = ({
           </div>
         ) : (
           <textarea
+            aria-label="Performance transcript"
             ref={textareaRef}
             value={transcript}
             onChange={(e) => onChangeTranscript(e.target.value)}
             rows={7}
             placeholder='Transcript format: <cackle> "Not this time adventurers" <said with comedic timing as if hit by an arrow> <argh> "Fuck, you got me..."'
-            className="w-full bg-[#0b0d14] border border-slate-700/80 rounded-lg p-3.5 font-mono text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-amber-500 leading-relaxed"
+            className="w-full bg-[#0b0d14] border border-slate-700/80 rounded-lg p-3.5 font-mono text-xs text-slate-100 placeholder-slate-400 focus:outline-none focus:border-amber-500 leading-relaxed"
           />
         )}
       </div>
@@ -289,15 +304,15 @@ export const DramaticScriptEditor: React.FC<DramaticScriptEditorProps> = ({
         <div className="mt-3 p-3 rounded-lg bg-slate-900/70 border border-slate-800 space-y-2 text-xs">
           <div className="flex flex-wrap items-center gap-3 text-slate-300">
             <div>
-              <span className="text-slate-500">Speaker: </span>
+              <span className="text-slate-400">Speaker: </span>
               <span className="font-semibold text-amber-200">{scriptMeta.speaker.name}</span>
             </div>
             <div>
-              <span className="text-slate-500">Prebuilt Voice: </span>
+              <span className="text-slate-400">Prebuilt Voice: </span>
               <span className="font-mono text-amber-400">{scriptMeta.speaker.voiceName}</span>
             </div>
             <div>
-              <span className="text-slate-500">Pacing: </span>
+              <span className="text-slate-400">Pacing: </span>
               <span className="text-slate-300">{scriptMeta.speaker.pacing || 'Theatrical'}</span>
             </div>
           </div>
@@ -329,7 +344,7 @@ export const DramaticScriptEditor: React.FC<DramaticScriptEditorProps> = ({
         <button
           type="button"
           onClick={onSynthesizeAudio}
-          disabled={isSynthesizingAudio || !transcript.trim()}
+          disabled={isSynthesizingAudio || !transcript.trim() || service !== 'ready'}
           className="flex items-center justify-center gap-2 px-5 py-2.5 text-xs font-bold text-slate-950 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 rounded-lg shadow-lg shadow-amber-950/60 transition-all cursor-pointer disabled:opacity-50"
         >
           {isSynthesizingAudio ? (
@@ -346,6 +361,7 @@ export const DramaticScriptEditor: React.FC<DramaticScriptEditorProps> = ({
           )}
         </button>
       </div>
+      <GenerationNotice service={service} onCheck={onCheck} error={audioError} onRetry={onSynthesizeAudio} />
     </div>
   );
 };

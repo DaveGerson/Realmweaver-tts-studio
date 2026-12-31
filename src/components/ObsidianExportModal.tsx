@@ -1,31 +1,33 @@
+import { StudioDialog } from './StudioDialog.tsx';
 import React, { useState } from 'react';
-import { X, Copy, Check, Download, FileDown, BookOpen } from 'lucide-react';
-import { AudioTake, ScriptGenerationResult } from '../types/index.ts';
+import { X, Copy, Check, Download, FileDown } from 'lucide-react';
+import { takeBasename } from '../takeExport.ts';
+import type { AudioTake } from '../types/index.ts';
 
 interface ObsidianExportModalProps {
   take: AudioTake;
-  scriptMeta: ScriptGenerationResult | null;
   onClose: () => void;
 }
 
 export const ObsidianExportModal: React.FC<ObsidianExportModalProps> = ({
   take,
-  scriptMeta,
   onClose,
 }) => {
   const [copied, setCopied] = useState(false);
+  const [copyError, setCopyError] = useState<string | null>(null);
 
   const cleanSpeakerTag = take.speakerName.toLowerCase().replace(/[^a-z0-9]/g, '-');
-  const safeFilename = `Take_${take.takeNumber}_${take.speakerName.replace(/\s+/g, '_')}`;
+  const safeFilename = takeBasename(take);
+  const { scriptMeta } = take;
 
   const markdownContent = `---
-title: "Voice Performance - ${take.speakerName} (Take #${take.takeNumber})"
-date: "${new Date().toISOString().split('T')[0]}"
+title: ${JSON.stringify(`Voice Performance - ${take.speakerName} (Take #${take.takeNumber})`)}
+date: "${take.recordedOn}"
 tags:
   - "#session-prep"
   - "#voice-take"
   - "#npc/${cleanSpeakerTag}"
-speaker: "${take.speakerName}"
+speaker: ${JSON.stringify(take.speakerName)}
 gemini_voice: "${take.voiceName}"
 tts_model: "gemini-3.8-flash-tts"
 duration_estimate: "${take.durationSec}s"
@@ -54,23 +56,36 @@ ${scriptMeta ? `
 `;
 
   const handleCopy = async () => {
+    setCopyError(null);
     try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(markdownContent);
-      } else {
+      const clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : undefined;
+      if (typeof clipboard?.writeText === 'function') {
+        await clipboard.writeText(markdownContent);
+      } else if (typeof document.execCommand === 'function') {
         const helper = document.createElement('textarea');
         helper.value = markdownContent;
         helper.style.position = 'fixed';
         helper.style.opacity = '0';
-        document.body.appendChild(helper);
+        const host = document.querySelector('dialog[open]') || document.body;
+        host.appendChild(helper);
         helper.select();
-        document.execCommand('copy');
-        document.body.removeChild(helper);
+        let ok = false;
+        try {
+          ok = document.execCommand('copy');
+        } finally {
+          helper.remove();
+        }
+        if (!ok) {
+          throw new Error('Clipboard copy unavailable.');
+        }
+      } else {
+        throw new Error('Clipboard copy unavailable.');
       }
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
       setCopied(false);
+      setCopyError('Could not copy to clipboard on this connection. Use Download .md Note or copy from the preview.');
     }
   };
 
@@ -87,22 +102,23 @@ ${scriptMeta ? `
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <StudioDialog labelledBy="export-heading" onClose={onClose}>
       <div className="bg-[#131622] border border-slate-700 rounded-xl max-w-2xl w-full flex flex-col shadow-2xl max-h-[85vh]">
         {/* Header */}
         <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <FileDown className="w-5 h-5 text-purple-400" />
             <div>
-              <h3 className="font-cinzel text-sm font-bold text-slate-100">
+              <h3 id="export-heading" className="font-cinzel text-sm font-bold text-slate-100">
                 Export to Obsidian.md
               </h3>
               <p className="text-[11px] text-slate-400">
-                Ready-to-use markdown note with YAML frontmatter, wikilinks, and audio embedding.
+                Save both the note and its WAV file in the same Obsidian vault. Keep their filenames unchanged.
               </p>
             </div>
           </div>
           <button
+            aria-label="Close export"
             onClick={onClose}
             className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 cursor-pointer"
           >
@@ -111,37 +127,52 @@ ${scriptMeta ? `
         </div>
 
         {/* Content Preview */}
-        <div className="p-5 overflow-y-auto flex-1 font-mono text-xs text-slate-300 bg-[#0a0c12]">
-          <pre className="whitespace-pre-wrap leading-relaxed">{markdownContent}</pre>
+        <div tabIndex={0} role="region" aria-label="Note preview" className="p-5 overflow-y-auto flex-1 font-mono text-xs text-slate-300 bg-[#0a0c12]">
+          <pre className="whitespace-pre-wrap break-words leading-relaxed">{markdownContent}</pre>
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3 border-t border-slate-800 flex items-center justify-between">
-          <span className="text-[11px] text-slate-500 font-sans">
-            Drop into your Obsidian vault session notes folder.
-          </span>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleCopy}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-slate-200 bg-slate-800 hover:bg-slate-700 rounded-lg border border-slate-700 transition-colors cursor-pointer"
+        <div className="px-5 py-3 border-t border-slate-800 space-y-2">
+          {copyError && (
+            <p
+              role="alert"
+              className="rounded-lg border border-red-800/80 bg-red-950/60 px-3 py-2 text-xs text-red-200 font-sans"
             >
-              {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-              <span>{copied ? 'Copied to Clipboard!' : 'Copy Markdown'}</span>
-            </button>
+              {copyError}
+            </p>
+          )}
 
-            <button
-              type="button"
-              onClick={handleDownload}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-950 bg-amber-500 hover:bg-amber-400 rounded-lg transition-colors cursor-pointer"
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <a
+              href={take.wavUrl}
+              download={safeFilename + '.wav'}
+              className="px-3 py-1.5 rounded-lg text-xs text-amber-200 bg-amber-950/40 border border-amber-700"
             >
-              <Download className="w-3.5 h-3.5" />
-              <span>Download .md Note</span>
-            </button>
+              Download .WAV
+            </a>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleCopy}
+                className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-slate-200 bg-slate-800 hover:bg-slate-700 rounded-lg border border-slate-700 transition-colors cursor-pointer"
+              >
+                {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copied ? 'Copied to Clipboard!' : 'Copy Markdown'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleDownload}
+                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-950 bg-amber-500 hover:bg-amber-400 rounded-lg transition-colors cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download .md Note</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
-    </div>
+    </StudioDialog>
   );
 };

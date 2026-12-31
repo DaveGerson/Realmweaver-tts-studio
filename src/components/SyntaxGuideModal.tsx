@@ -1,3 +1,4 @@
+import { StudioDialog } from './StudioDialog.tsx';
 import React from 'react';
 import { X, BookOpen, Sparkles, Tag, Mic, MessageSquare } from 'lucide-react';
 import { VOICE_NAMES } from '../../shared/voices.ts';
@@ -9,14 +10,14 @@ interface SyntaxGuideModalProps {
 
 export const SyntaxGuideModal: React.FC<SyntaxGuideModalProps> = ({ onClose }) => {
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <StudioDialog labelledBy="guide-heading" onClose={onClose}>
       <div className="bg-[#131622] border border-slate-700 rounded-xl max-w-2xl w-full flex flex-col shadow-2xl max-h-[85vh]">
         {/* Header */}
         <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <BookOpen className="w-5 h-5 text-amber-400" />
             <div>
-              <h3 className="font-cinzel text-sm font-bold text-amber-200">
+              <h3 id="guide-heading" className="font-cinzel text-sm font-bold text-amber-200">
                 Gemini 3.8 Dramatic TTS Syntax & Director Guide
               </h3>
               <p className="text-[11px] text-slate-400">
@@ -25,6 +26,7 @@ export const SyntaxGuideModal: React.FC<SyntaxGuideModalProps> = ({ onClose }) =
             </div>
           </div>
           <button
+            aria-label="Close guide"
             onClick={onClose}
             className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 cursor-pointer"
           >
@@ -33,7 +35,7 @@ export const SyntaxGuideModal: React.FC<SyntaxGuideModalProps> = ({ onClose }) =
         </div>
 
         {/* Content */}
-        <div className="p-5 overflow-y-auto flex-1 space-y-4 text-xs text-slate-300 leading-relaxed">
+        <div tabIndex={0} role="region" aria-label="Syntax examples" className="p-5 overflow-y-auto flex-1 space-y-4 text-xs text-slate-300 leading-relaxed">
           {/* Example Format */}
           <div className="p-3 rounded-lg bg-[#0a0c12] border border-amber-900/50">
             <span className="text-[11px] font-bold text-amber-300 font-cinzel block mb-1.5">
@@ -122,6 +124,6 @@ export const SyntaxGuideModal: React.FC<SyntaxGuideModalProps> = ({ onClose }) =
           </button>
         </div>
       </div>
-    </div>
+    </StudioDialog>
   );
 };

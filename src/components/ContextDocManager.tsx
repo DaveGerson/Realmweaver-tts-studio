@@ -1,3 +1,4 @@
+import { StudioDialog } from './StudioDialog.tsx';
 import React, { useState, useRef } from 'react';
 import { FileText, Upload, Plus, Trash2, Eye, FileCode, File, Check, X, Sparkles } from 'lucide-react';
 import { ContextDoc } from '../types/index.ts';
@@ -131,7 +132,7 @@ export const ContextDocManager: React.FC<ContextDocManagerProps> = ({
 
   return (
     <div className="bg-[#121520] border border-slate-800 rounded-xl p-4 shadow-md">
-      <div className="flex items-center justify-between mb-3">
+      <div className="flex flex-col gap-3 md:flex-row md:items-center justify-between mb-3">
         <div>
           <div className="flex items-center gap-2">
             <span className="w-6 h-6 rounded-md bg-amber-500/10 text-amber-400 flex items-center justify-center text-xs font-bold">
@@ -146,7 +147,7 @@ export const ContextDocManager: React.FC<ContextDocManagerProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap shrink-0 items-center gap-2">
           <input
             type="file"
             ref={fileInputRef}
@@ -185,20 +186,22 @@ export const ContextDocManager: React.FC<ContextDocManagerProps> = ({
               className={`group relative flex flex-col justify-between p-3 rounded-lg border text-left transition-all ${
                 isActive
                   ? 'bg-amber-950/20 border-amber-600/50 shadow-sm shadow-amber-950/40'
-                  : 'bg-slate-900/50 border-slate-800/80 hover:border-slate-700 opacity-70'
+                  : 'bg-slate-900/50 border-slate-800/80 hover:border-slate-700'
               }`}
             >
               <div>
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2 overflow-hidden">
                     {getDocIcon(doc.type)}
-                    <span
+                    <button
+                      type="button"
+                      aria-pressed={isActive}
                       onClick={() => onToggleActiveDoc(doc.id)}
                       className="text-xs font-medium text-slate-200 truncate cursor-pointer hover:text-amber-200"
                       title={doc.name}
                     >
                       {doc.name}
-                    </span>
+                    </button>
                   </div>
 
                   <span className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">
@@ -216,15 +219,17 @@ export const ContextDocManager: React.FC<ContextDocManagerProps> = ({
                 <button
                   type="button"
                   onClick={() => onToggleActiveDoc(doc.id)}
-                  className={`flex items-center gap-1 text-[11px] font-medium transition-colors cursor-pointer ${
-                    isActive ? 'text-amber-400' : 'text-slate-500 hover:text-slate-300'
+                  aria-label={`${isActive ? 'Active in Prompt' : 'Excluded'} — ${doc.name}`}
+                  aria-pressed={isActive}
+                  className={`flex items-center min-h-7 gap-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                    isActive ? 'text-amber-400' : 'text-slate-400 hover:text-slate-300'
                   }`}
                 >
                   <div
                     className={`w-3.5 h-3.5 rounded flex items-center justify-center border ${
                       isActive
                         ? 'bg-amber-500 border-amber-400 text-slate-950'
-                        : 'border-slate-600 bg-slate-800'
+                        : 'border-slate-400 bg-slate-800'
                     }`}
                   >
                     {isActive && <Check className="w-2.5 h-2.5 stroke-[3]" />}
@@ -236,7 +241,8 @@ export const ContextDocManager: React.FC<ContextDocManagerProps> = ({
                   <button
                     type="button"
                     onClick={() => setSelectedPreviewDoc(doc)}
-                    className="p-1 text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded transition-colors cursor-pointer"
+                    className="p-1.5 text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded transition-colors cursor-pointer"
+                    aria-label={`Preview ${doc.name}`}
                     title="Preview Document Content"
                   >
                     <Eye className="w-3.5 h-3.5" />
@@ -245,7 +251,8 @@ export const ContextDocManager: React.FC<ContextDocManagerProps> = ({
                   <button
                     type="button"
                     onClick={() => onRemoveDoc(doc.id)}
-                    className="p-1 text-slate-500 hover:text-red-400 hover:bg-red-950/30 rounded transition-colors cursor-pointer"
+                    className="p-1.5 text-slate-400 hover:text-red-400 hover:bg-red-950/30 rounded transition-colors cursor-pointer"
+                    aria-label={`Remove ${doc.name}`}
                     title="Remove Document"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -261,23 +268,24 @@ export const ContextDocManager: React.FC<ContextDocManagerProps> = ({
         <div className="py-8 text-center border border-dashed border-slate-800 rounded-lg">
           <FileText className="w-8 h-8 text-slate-600 mx-auto mb-2" />
           <p className="text-xs text-slate-400">No context documents loaded.</p>
-          <p className="text-[11px] text-slate-500 mt-1">Upload a PDF encounter module or Obsidian note.</p>
+          <p className="text-[11px] text-slate-400 mt-1">Upload a PDF encounter module or Obsidian note.</p>
         </div>
       )}
 
       {/* Preview Modal */}
       {selectedPreviewDoc && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <StudioDialog labelledBy="preview-heading" onClose={() => setSelectedPreviewDoc(null)}>
           <div className="bg-[#131622] border border-slate-700 rounded-xl max-w-2xl w-full max-h-[80vh] flex flex-col shadow-2xl">
             <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 {getDocIcon(selectedPreviewDoc.type)}
                 <div>
-                  <h3 className="font-semibold text-sm text-slate-100">{selectedPreviewDoc.name}</h3>
+                  <h3 id="preview-heading" className="break-all font-semibold text-sm text-slate-100">{selectedPreviewDoc.name}</h3>
                   <p className="text-[11px] text-slate-400">{selectedPreviewDoc.description}</p>
                 </div>
               </div>
               <button
+                aria-label="Close preview"
                 onClick={() => setSelectedPreviewDoc(null)}
                 className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800"
               >
@@ -285,7 +293,7 @@ export const ContextDocManager: React.FC<ContextDocManagerProps> = ({
               </button>
             </div>
 
-            <div className="p-5 overflow-y-auto flex-1 font-mono text-xs text-slate-300 whitespace-pre-wrap leading-relaxed bg-[#0c0e16]">
+            <div tabIndex={0} role="region" aria-label="Source preview" className="p-5 overflow-y-auto flex-1 font-mono text-xs text-slate-300 whitespace-pre-wrap leading-relaxed bg-[#0c0e16]">
               {selectedPreviewDoc.type === 'pdf' ? (
                 <div className="text-center py-10 space-y-3">
                   <File className="w-12 h-12 text-red-400 mx-auto opacity-80" />
@@ -310,20 +318,21 @@ export const ContextDocManager: React.FC<ContextDocManagerProps> = ({
               </button>
             </div>
           </div>
-        </div>
+        </StudioDialog>
       )}
 
       {/* Create Custom Note Modal */}
       {isCreatingNew && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <StudioDialog labelledBy="new-note-heading" onClose={() => setIsCreatingNew(false)} compact>
           <form
             onSubmit={handleCreateCustomDoc}
             className="bg-[#131622] border border-slate-700 rounded-xl max-w-xl w-full flex flex-col shadow-2xl"
           >
             <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
-              <h3 className="font-cinzel text-sm font-bold text-amber-200">Add RPG Context Note</h3>
+              <h3 id="new-note-heading" className="font-cinzel text-sm font-bold text-amber-200">Add RPG Context Note</h3>
               <button
                 type="button"
+                aria-label="Close new note"
                 onClick={() => setIsCreatingNew(false)}
                 className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800"
               >
@@ -333,26 +342,28 @@ export const ContextDocManager: React.FC<ContextDocManagerProps> = ({
 
             <div className="p-5 space-y-4">
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">
+                <label htmlFor="note-name" className="block text-xs font-medium text-slate-300 mb-1">
                   Document Title / File Name
                 </label>
                 <input
                   type="text"
+                  id="note-name"
                   value={newDocName}
                   onChange={(e) => setNewDocName(e.target.value)}
                   placeholder="e.g. Tomb_of_Dar_Goon_Trap_Room.md"
-                  className="w-full bg-[#0c0e16] border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500"
+                  className="w-full bg-[#0c0e16] border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100 placeholder-slate-400 focus:outline-none focus:border-amber-500"
                   required
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">Format</label>
-                <div className="flex gap-2">
+                <p className="block text-xs font-medium text-slate-300 mb-1">Format</p>
+                <div className="flex flex-wrap gap-2">
                   {(['markdown', 'json', 'text'] as const).map((type) => (
                     <button
                       key={type}
                       type="button"
+                      aria-pressed={newDocType === type}
                       onClick={() => setNewDocType(type)}
                       className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors ${
                         newDocType === type
@@ -367,15 +378,16 @@ export const ContextDocManager: React.FC<ContextDocManagerProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">
+                <label htmlFor="note-content" className="block text-xs font-medium text-slate-300 mb-1">
                   Lore / Encounter Content (Obsidian Markdown or JSON)
                 </label>
                 <textarea
+                  id="note-content"
                   value={newDocContent}
                   onChange={(e) => setNewDocContent(e.target.value)}
                   rows={8}
                   placeholder="# Encounter Notes&#10;- NPC: Boblin the Goblin&#10;- Goal: Defend the rusted tin throne&#10;- Death cue: Sputtering and fading away..."
-                  className="w-full bg-[#0c0e16] border border-slate-700 rounded-lg p-3 font-mono text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500"
+                  className="w-full bg-[#0c0e16] border border-slate-700 rounded-lg p-3 font-mono text-xs text-slate-100 placeholder-slate-400 focus:outline-none focus:border-amber-500"
                   required
                 />
               </div>
@@ -397,7 +409,7 @@ export const ContextDocManager: React.FC<ContextDocManagerProps> = ({
               </button>
             </div>
           </form>
-        </div>
+        </StudioDialog>
       )}
     </div>
   );
