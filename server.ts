@@ -47,7 +47,7 @@ app.post('/api/generate-dramatic-script', async (req, res) => {
     console.error('Error generating dramatic script:', err);
     res.status(500).json({
       success: false,
-      error: err.message || 'Failed to generate dramatic script.',
+      error: 'Failed to generate dramatic script.',
     });
   }
 });
@@ -65,7 +65,7 @@ app.post('/api/create-narrator', async (req, res) => {
     console.error('Error creating narrator persona:', err);
     res.status(500).json({
       success: false,
-      error: err.message || 'Failed to create narrator persona.',
+      error: 'Failed to create narrator persona.',
     });
   }
 });
@@ -92,7 +92,7 @@ app.post('/api/synthesize-speech', async (req, res) => {
     console.error('Error synthesizing speech:', err);
     res.status(500).json({
       success: false,
-      error: err.message || 'Failed to synthesize speech.',
+      error: 'Failed to synthesize speech.',
     });
   }
 });

@@ -43,6 +43,136 @@ export interface ScriptGenerationResult {
   suggestedTags: string[];
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+export function isVoiceName(value: unknown): value is VoiceName {
+  return typeof value === 'string' && (VOICE_NAMES as readonly string[]).includes(value);
+}
+
+export function resolveVoiceName(value: unknown, fallback: VoiceName = 'Puck'): VoiceName {
+  return isVoiceName(value) ? value : fallback;
+}
+
+export const SCRIPT_RESPONSE_SCHEMA = {
+  type: Type.OBJECT,
+  properties: {
+    transcript: {
+      type: Type.STRING,
+      description: 'The dramatic speech transcript with vocal bursts <cackle>, delivery notes <said with comedic timing>, and spoken quotes',
+    },
+    speaker: {
+      type: Type.OBJECT,
+      properties: {
+        name: { type: Type.STRING },
+        voiceName: {
+          type: Type.STRING,
+          description: `Must be one of ${VOICE_LIST}`,
+        },
+        style: {
+          type: Type.STRING,
+          description: 'Detailed style prompt for Gemini TTS speechMetadata',
+        },
+        role: { type: Type.STRING },
+        pacing: { type: Type.STRING },
+      },
+      required: ['name', 'voiceName', 'style', 'role', 'pacing'],
+    },
+    secondarySpeaker: {
+      type: Type.OBJECT,
+      properties: {
+        name: { type: Type.STRING },
+        voiceName: {
+          type: Type.STRING,
+          description: `Must be one of ${VOICE_LIST}`,
+        },
+        style: { type: Type.STRING },
+      },
+    },
+    soundscapeNotes: {
+      type: Type.STRING,
+      description: 'Sensory background context for the DM (faint dripping water, bowstring twang, dying embers)',
+    },
+    contextRelevance: {
+      type: Type.STRING,
+      description: 'How this performance reflects the campaign lore and context documents',
+    },
+    characterIntent: {
+      type: Type.STRING,
+      description: 'The core dramatic objective and emotional turn of the character',
+    },
+    suggestedTags: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING },
+      description: 'Key performance tags used in this transcript',
+    },
+  },
+  required: ['transcript', 'speaker', 'soundscapeNotes', 'contextRelevance', 'characterIntent'],
+};
+
+export function parseScriptGenerationResult(rawText: string | undefined | null): ScriptGenerationResult {
+  if (typeof rawText !== 'string' || !rawText.trim()) {
+    throw new Error('Gemini returned an empty dramatic script response.');
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    throw new Error('Gemini returned invalid JSON for dramatic script.');
+  }
+
+  if (!isRecord(parsed)) {
+    throw new Error('Gemini returned an invalid dramatic script payload.');
+  }
+
+  if (typeof parsed.transcript !== 'string' || !parsed.transcript.trim()) {
+    throw new Error('Dramatic script response is missing a transcript.');
+  }
+
+  if (!isRecord(parsed.speaker)) {
+    throw new Error('Dramatic script response is missing speaker metadata.');
+  }
+
+  const speaker = parsed.speaker;
+  const result: ScriptGenerationResult = {
+    transcript: parsed.transcript,
+    speaker: {
+      name: typeof speaker.name === 'string' && speaker.name.trim() ? speaker.name : 'Speaker',
+      voiceName: resolveVoiceName(speaker.voiceName, 'Puck'),
+      style:
+        typeof speaker.style === 'string' && speaker.style.trim()
+          ? speaker.style
+          : 'Expressive theatrical RPG dialogue',
+      role: typeof speaker.role === 'string' && speaker.role.trim() ? speaker.role : 'Narrator',
+      pacing: typeof speaker.pacing === 'string' ? speaker.pacing : '',
+    },
+    soundscapeNotes: typeof parsed.soundscapeNotes === 'string' ? parsed.soundscapeNotes : '',
+    contextRelevance: typeof parsed.contextRelevance === 'string' ? parsed.contextRelevance : '',
+    characterIntent: typeof parsed.characterIntent === 'string' ? parsed.characterIntent : '',
+    suggestedTags: Array.isArray(parsed.suggestedTags)
+      ? parsed.suggestedTags.filter((tag): tag is string => typeof tag === 'string')
+      : [],
+  };
+
+  if (parsed.secondarySpeaker !== undefined && parsed.secondarySpeaker !== null) {
+    if (!isRecord(parsed.secondarySpeaker)) {
+      throw new Error('Dramatic script response has invalid secondary speaker metadata.');
+    }
+    const secondary = parsed.secondarySpeaker;
+    if (typeof secondary.name === 'string' && secondary.name.trim()) {
+      result.secondarySpeaker = {
+        name: secondary.name,
+        voiceName: resolveVoiceName(secondary.voiceName, 'Kore'),
+        style: typeof secondary.style === 'string' ? secondary.style : '',
+      };
+    }
+  }
+
+  return result;
+}
+
 export async function generateDramaticScript(params: ScriptRequest): Promise<ScriptGenerationResult> {
   const parts = buildScriptParts(params);
   const response = await ai.models.generateContent({
@@ -51,64 +181,11 @@ export async function generateDramaticScript(params: ScriptRequest): Promise<Scr
     config: {
       temperature: 0.85,
       responseMimeType: 'application/json',
-      responseSchema: {
-        type: Type.OBJECT,
-        properties: {
-          transcript: {
-            type: Type.STRING,
-            description: 'The dramatic speech transcript with vocal bursts <cackle>, delivery notes <said with comedic timing>, and spoken quotes',
-          },
-          speaker: {
-            type: Type.OBJECT,
-            properties: {
-              name: { type: Type.STRING },
-              voiceName: {
-                type: Type.STRING,
-                description: `Must be one of ${VOICE_LIST}`,
-              },
-              style: {
-                type: Type.STRING,
-                description: 'Detailed style prompt for Gemini TTS speechMetadata',
-              },
-              role: { type: Type.STRING },
-              pacing: { type: Type.STRING },
-            },
-            required: ['name', 'voiceName', 'style', 'role', 'pacing'],
-          },
-          secondarySpeaker: {
-            type: Type.OBJECT,
-            properties: {
-              name: { type: Type.STRING },
-              voiceName: { type: Type.STRING },
-              style: { type: Type.STRING },
-            },
-          },
-          soundscapeNotes: {
-            type: Type.STRING,
-            description: 'Sensory background context for the DM (faint dripping water, bowstring twang, dying embers)',
-          },
-          contextRelevance: {
-            type: Type.STRING,
-            description: 'How this performance reflects the campaign lore and context documents',
-          },
-          characterIntent: {
-            type: Type.STRING,
-            description: 'The core dramatic objective and emotional turn of the character',
-          },
-          suggestedTags: {
-            type: Type.ARRAY,
-            items: { type: Type.STRING },
-            description: 'Key performance tags used in this transcript',
-          },
-        },
-        required: ['transcript', 'speaker', 'soundscapeNotes', 'contextRelevance', 'characterIntent'],
-      },
+      responseSchema: SCRIPT_RESPONSE_SCHEMA,
     },
   });
 
-  const text = response.text || '{}';
-  const parsed = JSON.parse(text) as ScriptGenerationResult;
-  return parsed;
+  return parseScriptGenerationResult(response.text);
 }
 
 export async function createNarratorPersona(params: PersonaRequest): Promise<NarratorConfig> {
@@ -140,7 +217,7 @@ export async function createNarratorPersona(params: PersonaRequest): Promise<Nar
   });
 
   const parsed = JSON.parse(response.text || '{}');
-  const voiceName = VOICE_NAMES.includes(parsed.voiceName) ? parsed.voiceName : 'Puck';
+  const voiceName = resolveVoiceName(parsed.voiceName, 'Puck');
 
   return {
     id: `narrator_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
