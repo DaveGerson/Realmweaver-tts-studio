@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, Copy, Check, Download, FileDown, BookOpen } from 'lucide-react';
+import { X, Copy, Check, Download, FileDown } from 'lucide-react';
 import { AudioTake, ScriptGenerationResult } from '../types/index.ts';
 
 interface ObsidianExportModalProps {
@@ -14,6 +14,7 @@ export const ObsidianExportModal: React.FC<ObsidianExportModalProps> = ({
   onClose,
 }) => {
   const [copied, setCopied] = useState(false);
+  const [copyError, setCopyError] = useState<string | null>(null);
 
   const cleanSpeakerTag = take.speakerName.toLowerCase().replace(/[^a-z0-9]/g, '-');
   const safeFilename = `Take_${take.takeNumber}_${take.speakerName.replace(/\s+/g, '_')}`;
@@ -54,23 +55,35 @@ ${scriptMeta ? `
 `;
 
   const handleCopy = async () => {
+    setCopyError(null);
     try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(markdownContent);
-      } else {
+      const clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : undefined;
+      if (typeof clipboard?.writeText === 'function') {
+        await clipboard.writeText(markdownContent);
+      } else if (typeof document.execCommand === 'function') {
         const helper = document.createElement('textarea');
         helper.value = markdownContent;
         helper.style.position = 'fixed';
         helper.style.opacity = '0';
         document.body.appendChild(helper);
         helper.select();
-        document.execCommand('copy');
-        document.body.removeChild(helper);
+        let ok = false;
+        try {
+          ok = document.execCommand('copy');
+        } finally {
+          document.body.removeChild(helper);
+        }
+        if (!ok) {
+          throw new Error('Clipboard copy unavailable.');
+        }
+      } else {
+        throw new Error('Clipboard copy unavailable.');
       }
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
       setCopied(false);
+      setCopyError('Could not copy to clipboard on this connection. Use Download .md Note or copy from the preview.');
     }
   };
 
@@ -116,29 +129,40 @@ ${scriptMeta ? `
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3 border-t border-slate-800 flex items-center justify-between">
-          <span className="text-[11px] text-slate-500 font-sans">
-            Drop into your Obsidian vault session notes folder.
-          </span>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleCopy}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-slate-200 bg-slate-800 hover:bg-slate-700 rounded-lg border border-slate-700 transition-colors cursor-pointer"
+        <div className="px-5 py-3 border-t border-slate-800 space-y-2">
+          {copyError && (
+            <p
+              role="alert"
+              className="rounded-lg border border-red-800/80 bg-red-950/60 px-3 py-2 text-xs text-red-200 font-sans"
             >
-              {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-              <span>{copied ? 'Copied to Clipboard!' : 'Copy Markdown'}</span>
-            </button>
+              {copyError}
+            </p>
+          )}
 
-            <button
-              type="button"
-              onClick={handleDownload}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-950 bg-amber-500 hover:bg-amber-400 rounded-lg transition-colors cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Download .md Note</span>
-            </button>
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] text-slate-500 font-sans">
+              Drop into your Obsidian vault session notes folder.
+            </span>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleCopy}
+                className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-slate-200 bg-slate-800 hover:bg-slate-700 rounded-lg border border-slate-700 transition-colors cursor-pointer"
+              >
+                {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copied ? 'Copied to Clipboard!' : 'Copy Markdown'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleDownload}
+                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-950 bg-amber-500 hover:bg-amber-400 rounded-lg transition-colors cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download .md Note</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>

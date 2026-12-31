@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { User, Wand2, Volume2, Edit3, Plus, Check, Sparkles, X, Shield, Skull, Flame, Feather, Eye } from 'lucide-react';
+import { User, Wand2, Edit3, Check, Sparkles, X, Shield, Skull, Flame, Feather, Eye, AlertCircle } from 'lucide-react';
 import type { NarratorConfig, VoiceName } from '../types/index.ts';
 import { VOICE_NAMES, VOICE_LIST } from '../../shared/voices.ts';
 import { VOICE_DESCRIPTIONS } from '../data/voiceDescriptions.ts';
@@ -26,19 +26,29 @@ export const NarratorSelector: React.FC<NarratorSelectorProps> = ({
   const [showAiModal, setShowAiModal] = useState(false);
   const [conceptPrompt, setConceptPrompt] = useState('');
   const [isEditingCustom, setIsEditingCustom] = useState(false);
+  const [generateError, setGenerateError] = useState<string | null>(null);
 
   const selectedNarrator = narrators.find((n) => n.id === selectedNarratorId) || narrators[0];
 
+  const closeAiModal = () => {
+    setShowAiModal(false);
+    setGenerateError(null);
+  };
+
   const handleAiGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
+    setGenerateError(null);
     try {
       const created = await onRequestGenerateNarrator(conceptPrompt);
       onAddNarrator(created);
       onSelectNarrator(created.id);
-      setShowAiModal(false);
+      closeAiModal();
       setConceptPrompt('');
     } catch (err) {
       console.error(err);
+      setGenerateError(
+        err instanceof Error && err.message ? err.message : 'Failed to create narrator.'
+      );
     }
   };
 
@@ -79,7 +89,10 @@ export const NarratorSelector: React.FC<NarratorSelectorProps> = ({
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => setShowAiModal(true)}
+            onClick={() => {
+              setGenerateError(null);
+              setShowAiModal(true);
+            }}
             className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-amber-300 bg-amber-950/40 hover:bg-amber-900/50 border border-amber-600/50 rounded-lg transition-colors cursor-pointer shadow-sm"
           >
             <Wand2 className="w-3.5 h-3.5 text-amber-400" />
@@ -253,7 +266,7 @@ export const NarratorSelector: React.FC<NarratorSelectorProps> = ({
               </div>
               <button
                 type="button"
-                onClick={() => setShowAiModal(false)}
+                onClick={closeAiModal}
                 className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800"
               >
                 <X className="w-4 h-4" />
@@ -281,6 +294,16 @@ export const NarratorSelector: React.FC<NarratorSelectorProps> = ({
                 </p>
               </div>
 
+              {generateError && (
+                <div
+                  role="alert"
+                  className="p-3 rounded-lg bg-red-950/60 border border-red-800/80 text-xs text-red-200 flex items-start gap-2"
+                >
+                  <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                  <span>{generateError}</span>
+                </div>
+              )}
+
               <div className="p-3 rounded-lg bg-amber-950/20 border border-amber-900/40 text-[11px] text-amber-300/90 flex items-start gap-2">
                 <Sparkles className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
                 <span>
@@ -292,7 +315,7 @@ export const NarratorSelector: React.FC<NarratorSelectorProps> = ({
             <div className="px-5 py-3 border-t border-slate-800 flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setShowAiModal(false)}
+                onClick={closeAiModal}
                 className="px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800 rounded-lg cursor-pointer"
                 disabled={isGeneratingNarrator}
               >

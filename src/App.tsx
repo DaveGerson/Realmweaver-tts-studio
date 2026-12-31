@@ -225,11 +225,6 @@ export default function App() {
         suggestedTags: data.suggestedTags,
       });
 
-      // If the model suggested a specific voice or speaker update
-      if (data.speaker && activeNarrator) {
-        setSelectedNarratorId(activeNarrator.id);
-      }
-
       showToast('success', 'Dramatic script generated with expressive performance cues!');
     } catch (err: any) {
       console.error(err);
@@ -346,8 +341,6 @@ export default function App() {
       setIsSynthesizingAudio(false);
     }
   };
-
-  const selectedNarrator = narrators.find((n) => n.id === selectedNarratorId) || narrators[0];
 
   return (
     <div className="min-h-screen bg-[#0a0c12] text-slate-100 flex flex-col selection:bg-amber-500/30 selection:text-amber-200">

@@ -338,7 +338,10 @@ export async function generateDramaticScript(
                 type: Type.OBJECT,
                 properties: {
                   name: { type: Type.STRING },
-                  voiceName: { type: Type.STRING },
+                  voiceName: {
+                    type: Type.STRING,
+                    description: `Must be one of ${VOICE_LIST}`,
+                  },
                   style: { type: Type.STRING },
                 },
               },
