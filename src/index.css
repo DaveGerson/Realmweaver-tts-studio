@@ -1,1 +1,4 @@
 @import "tailwindcss";
+
+/* Keep tabbed controls clear of the sticky studio header on narrow screens. */
+html { scroll-padding-top: 6.5rem; }
