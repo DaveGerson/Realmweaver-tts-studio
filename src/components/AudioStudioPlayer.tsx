@@ -277,13 +277,14 @@ export const AudioStudioPlayer: React.FC<AudioStudioPlayerProps> = ({
         <div className="w-full flex items-center gap-3 mt-2 text-xs font-mono text-slate-400">
           <span>{formatTime(currentTime)}</span>
           <input
+            aria-label="Playback position"
             type="range"
             min={0}
             max={duration || 1}
             step={0.05}
             value={currentTime}
             onChange={handleSeek}
-            className="flex-1 accent-amber-500 cursor-pointer h-1.5 bg-slate-800 rounded-lg"
+            className="min-w-0 flex-1 accent-amber-500 cursor-pointer h-1.5 bg-slate-800 rounded-lg"
           />
           <span>{formatTime(duration)}</span>
         </div>
@@ -324,7 +325,7 @@ export const AudioStudioPlayer: React.FC<AudioStudioPlayerProps> = ({
         </div>
 
         {/* Speed & Volume Controls */}
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-4">
           {/* Playback Rate Toggles */}
           <div className="flex items-center gap-1 bg-slate-900 p-0.5 rounded-lg border border-slate-800 text-xs">
             {[0.8, 1.0, 1.25, 1.5].map((rate) => (
@@ -347,6 +348,7 @@ export const AudioStudioPlayer: React.FC<AudioStudioPlayerProps> = ({
           <div className="flex items-center gap-1.5">
             <button
               type="button"
+              aria-label={isMuted ? 'Unmute' : 'Mute'}
               onClick={toggleMute}
               className="text-slate-400 hover:text-slate-200 p-1 rounded"
             >
@@ -357,6 +359,7 @@ export const AudioStudioPlayer: React.FC<AudioStudioPlayerProps> = ({
               )}
             </button>
             <input
+              aria-label="Volume"
               type="range"
               min={0}
               max={1}
@@ -377,7 +380,7 @@ export const AudioStudioPlayer: React.FC<AudioStudioPlayerProps> = ({
               <Layers className="w-3.5 h-3.5 text-amber-400" />
               <span>Voice Take Reel (Compare Variations):</span>
             </div>
-            <span className="text-[11px] text-slate-500 font-mono">
+            <span className="text-[11px] text-slate-400 font-mono">
               {takes.length} takes recorded
             </span>
           </div>
@@ -398,7 +401,7 @@ export const AudioStudioPlayer: React.FC<AudioStudioPlayerProps> = ({
                 >
                   <span className="text-xs font-bold font-mono">Take #{take.takeNumber}</span>
                   <span className="text-[11px] text-slate-400">({take.speakerName} - {take.voiceName})</span>
-                  <span className="text-[10px] text-slate-500 font-mono">{take.timestamp}</span>
+                  <span className="text-[10px] text-slate-400 font-mono">{take.timestamp}</span>
                 </button>
               );
             })}

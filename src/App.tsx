@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import { PromptSources, type Selection } from './components/PromptSources.tsx';
+import type { ServiceState } from './components/GenerationNotice.tsx';
 import { Header } from './components/Header.tsx';
 import { ContextDocManager } from './components/ContextDocManager.tsx';
 import { InstructionPanel } from './components/InstructionPanel.tsx';
@@ -22,10 +24,20 @@ import {
 } from './types/index.ts';
 import { AlertCircle, CheckCircle2, X } from 'lucide-react';
 
+// User pins persist across scenes. Preset defaults and one-off inclusions do not.
+function sceneSources(previous: Selection, defaultId?: string): Selection {
+  const next: Selection = defaultId ? { [defaultId]: 'scene' } : {};
+  for (const id of Object.keys(previous)) {
+    if (previous[id] === 'pinned') next[id] = 'pinned';
+  }
+  return next;
+}
+
 export default function App() {
   // Context Documents state
   const [contextDocs, setContextDocs] = useState<ContextDoc[]>(INITIAL_CONTEXT_DOCS);
-  const [activeDocIds, setActiveDocIds] = useState<string[]>(['doc-boblin-tomb']);
+  const [selection, setSelection] = useState<Selection>(() => sceneSources({}, PROMPT_PRESETS[0].associatedDocId));
+  const activeDocs = contextDocs.filter(doc => selection[doc.id]);
 
   // Direction & Instructions state
   const initialPreset = PROMPT_PRESETS[0];
@@ -65,7 +77,15 @@ export default function App() {
   const [isGeneratingScript, setIsGeneratingScript] = useState(false);
   const [isSynthesizingAudio, setIsSynthesizingAudio] = useState(false);
   const [isGeneratingNarrator, setIsGeneratingNarrator] = useState(false);
-  const [hasApiKey, setHasApiKey] = useState(true);
+  const [service, setService] = useState<ServiceState>('checking');
+  const [healthAttempt, setHealthAttempt] = useState(0);
+  const [scriptError, setScriptError] = useState<string | null>(null);
+  const [audioError, setAudioError] = useState<string | null>(null);
+  const retryHealth = () => setHealthAttempt(attempt => attempt + 1);
+  const clearFailures = () => {
+    setScriptError(null);
+    setAudioError(null);
+  };
 
   // Modals & UI toggles
   const [showObsidianModal, setShowObsidianModal] = useState(false);
@@ -75,15 +95,27 @@ export default function App() {
 
   // Check health and server status on mount
   useEffect(() => {
-    fetch('/api/health')
-      .then((res) => res.json())
-      .then((data) => {
-        setHasApiKey(Boolean(data.hasApiKey));
+    const controller = new AbortController();
+    setService('checking');
+    const timeout = window.setTimeout(() => {
+      controller.abort();
+      setService('offline');
+    }, 10_000);
+    fetch('/api/health', { signal: controller.signal })
+      .then(async response => {
+        if (!response.ok) throw new Error('Health check failed');
+        const data = await response.json();
+        if (!controller.signal.aborted) setService(data.hasApiKey ? 'ready' : 'missing');
       })
-      .catch((err) => {
-        console.error('Server health check failed:', err);
-      });
-  }, []);
+      .catch(() => {
+        if (!controller.signal.aborted) setService('offline');
+      })
+      .finally(() => window.clearTimeout(timeout));
+    return () => {
+      window.clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [healthAttempt]);
 
   const showToast = (type: 'error' | 'success', message: string) => {
     setNotification({ type, message });
@@ -94,20 +126,33 @@ export default function App() {
 
   // Toggle active context document
   const handleToggleActiveDoc = (id: string) => {
-    setActiveDocIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
+    setSelection(prev => {
+      const next = { ...prev };
+      if (next[id]) delete next[id];
+      else next[id] = 'scene';
+      return next;
+    });
   };
+
+  const sources = (
+    <PromptSources
+      docs={activeDocs}
+      selection={selection}
+      presetDocId={PROMPT_PRESETS.find(preset => preset.id === activePresetId)?.associatedDocId}
+      onPin={id => setSelection(prev => ({ ...prev, [id]: prev[id] === 'pinned' ? 'scene' : 'pinned' }))}
+      onExclude={handleToggleActiveDoc}
+    />
+  );
 
   const handleAddDoc = (doc: ContextDoc) => {
     setContextDocs((prev) => [doc, ...prev]);
-    setActiveDocIds((prev) => [...prev, doc.id]);
+    setSelection(prev => ({ ...prev, [doc.id]: 'scene' }));
     showToast('success', `Added context document: ${doc.name}`);
   };
 
   const handleRemoveDoc = (id: string) => {
     setContextDocs((prev) => prev.filter((d) => d.id !== id));
-    setActiveDocIds((prev) => prev.filter((item) => item !== id));
+    if (selection[id]) handleToggleActiveDoc(id);
   };
 
   // Import a portable rw.narration-brief/1 JSON brief via the server validator
@@ -151,7 +196,8 @@ export default function App() {
           ? prev.map((d) => (d.id === importedDoc.id ? importedDoc : d))
           : [importedDoc, ...prev];
       });
-      setActiveDocIds((prev) => (prev.includes(importedDoc.id) ? prev : [...prev, importedDoc.id]));
+      setSelection(prev => sceneSources(prev, importedDoc.id));
+      clearFailures();
 
       const warningText = Array.isArray(data.warnings) && data.warnings.length > 0
         ? ` (${data.warnings.join(' ')})`
@@ -184,11 +230,8 @@ export default function App() {
     if (preset.narratorId) {
       setSelectedNarratorId(preset.narratorId);
     }
-    if (preset === initialPreset && preset.associatedDocId) {
-      setActiveDocIds([preset.associatedDocId]);
-    } else if (preset.associatedDocId && !activeDocIds.includes(preset.associatedDocId)) {
-      setActiveDocIds((prev) => [...prev, preset.associatedDocId!]);
-    }
+    setSelection(prev => sceneSources(prev, preset.associatedDocId));
+    clearFailures();
     if (preset.sampleTranscriptPreview) {
       setTranscript(preset.sampleTranscriptPreview);
     }
@@ -202,9 +245,9 @@ export default function App() {
 
   // Generate Dramatic Script via Gemini 3.8 Flash
   const handleGenerateScript = async () => {
+    setScriptError(null);
     setIsGeneratingScript(true);
     try {
-      const activeDocs = contextDocs.filter((d) => activeDocIds.includes(d.id));
       const activeNarrator = narrators.find((n) => n.id === selectedNarratorId) || null;
 
       const res = await fetch('/api/generate-dramatic-script', {
@@ -238,7 +281,9 @@ export default function App() {
       showToast('success', 'Dramatic script generated with expressive performance cues!');
     } catch (err: any) {
       console.error(err);
-      showToast('error', err.message || 'Error generating script.');
+      setScriptError(err instanceof TypeError || err instanceof SyntaxError
+        ? 'The connection was interrupted. Your script is unchanged.'
+        : err.message || 'Could not generate the script.');
     } finally {
       setIsGeneratingScript(false);
     }
@@ -248,7 +293,6 @@ export default function App() {
   const handleRequestGenerateNarrator = async (concept: string): Promise<NarratorConfig> => {
     setIsGeneratingNarrator(true);
     try {
-      const activeDocs = contextDocs.filter((d) => activeDocIds.includes(d.id));
       const res = await fetch('/api/create-narrator', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -285,6 +329,7 @@ export default function App() {
       return;
     }
 
+    setAudioError(null);
     setIsSynthesizingAudio(true);
     try {
       const activeNarrator = narrators.find((n) => n.id === selectedNarratorId) || narrators[0];
@@ -352,7 +397,9 @@ export default function App() {
       showToast('success', `Synthesized Take #${newTakeNumber} with Gemini 3.8 Flash TTS!`);
     } catch (err: any) {
       console.error(err);
-      showToast('error', err.message || 'Error synthesizing audio.');
+      setAudioError(err instanceof TypeError || err instanceof SyntaxError
+        ? 'The connection was interrupted. No take was added.'
+        : err.message || 'Could not create this take.');
     } finally {
       setIsSynthesizingAudio(false);
     }
@@ -364,7 +411,7 @@ export default function App() {
       <Header
         onResetDemo={() => handleSelectPreset(initialPreset)}
         onOpenHelp={() => setShowGuideModal(true)}
-        hasApiKey={hasApiKey}
+        service={service}
       />
 
       {/* Main Studio Content */}
@@ -387,6 +434,7 @@ export default function App() {
               <span>{notification.message}</span>
             </div>
             <button
+              aria-label="Dismiss notification"
               onClick={() => setNotification(null)}
               className="text-slate-400 hover:text-white p-1"
             >
@@ -398,7 +446,7 @@ export default function App() {
         {/* Step 1: Context Documents */}
         <ContextDocManager
           docs={contextDocs}
-          activeDocIds={activeDocIds}
+          activeDocIds={activeDocs.map(doc => doc.id)}
           onToggleActiveDoc={handleToggleActiveDoc}
           onAddDoc={handleAddDoc}
           onRemoveDoc={handleRemoveDoc}
@@ -420,6 +468,9 @@ export default function App() {
 
         {/* Step 3: Narrator & Voice Casting */}
         <NarratorSelector
+          service={service}
+          onCheck={retryHealth}
+          sources={sources}
           narrators={narrators}
           selectedNarratorId={selectedNarratorId}
           onSelectNarrator={setSelectedNarratorId}
@@ -431,6 +482,11 @@ export default function App() {
 
         {/* Step 4: Dramatic Script Studio */}
         <DramaticScriptEditor
+          service={service}
+          onCheck={retryHealth}
+          sources={sources}
+          scriptError={scriptError}
+          audioError={audioError}
           transcript={transcript}
           onChangeTranscript={setTranscript}
           scriptMeta={scriptMeta}
@@ -482,7 +538,7 @@ export default function App() {
       )}
 
       {/* Footer */}
-      <footer className="border-t border-slate-900 py-6 text-center text-xs text-slate-500">
+      <footer className="border-t border-slate-900 py-6 text-center text-xs text-slate-400">
         <p>
           Realmweaver Dramatic Audio Studio · Powered by Google Gemini 3.8 Flash &amp; Flash TTS · Designed for Tabletop DMs
         </p>
