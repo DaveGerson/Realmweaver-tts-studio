@@ -49,6 +49,8 @@ export interface AudioTake {
   id: string;
   takeNumber: number;
   timestamp: string;
+  recordedOn: string;
+  scriptMeta: Pick<ScriptGenerationResult, 'characterIntent' | 'soundscapeNotes' | 'contextRelevance'> | null;
   transcript: string;
   speakerName: string;
   voiceName: VoiceName;

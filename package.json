@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
+    "test:ui": "playwright test",
     "test": "node --import tsx --test server/tests/*.test.ts",
     "prompts:check": "node --import tsx --test server/tests/prompts.test.ts"
   },
@@ -26,6 +27,7 @@
     "motion": "^12.23.24"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",

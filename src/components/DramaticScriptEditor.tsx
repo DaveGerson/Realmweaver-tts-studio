@@ -274,6 +274,7 @@ export const DramaticScriptEditor: React.FC<DramaticScriptEditorProps> = ({
           </div>
         ) : (
           <textarea
+            aria-label="Performance transcript"
             ref={textareaRef}
             value={transcript}
             onChange={(e) => onChangeTranscript(e.target.value)}
