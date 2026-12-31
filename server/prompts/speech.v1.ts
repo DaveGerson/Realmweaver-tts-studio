@@ -8,15 +8,24 @@ interface Speaker {
   style: string;
 }
 
+type SecondarySpeakerInput = Partial<Speaker> & { name?: string };
+
 export interface SpeechRequest extends Speaker {
   transcript: string;
-  secondarySpeaker?: Speaker;
+  secondarySpeaker?: SecondarySpeakerInput;
 }
 
 // Pass the edited transcript verbatim. Voice direction belongs in Gemini speech metadata.
 export function buildSpeechRequest(params: SpeechRequest) {
   const { transcript, speakerName, voiceName, style, secondarySpeaker } = params;
-  const second = secondarySpeaker?.speakerName ? secondarySpeaker : undefined;
+  const secondName = (secondarySpeaker?.speakerName ?? secondarySpeaker?.name ?? '').trim();
+  const second = secondName
+    ? {
+        speakerName: secondName,
+        voiceName: secondarySpeaker?.voiceName || 'Kore',
+        style: secondarySpeaker?.style || 'Dramatic',
+      }
+    : undefined;
   const voiceConfig = { prebuiltVoiceConfig: { voiceName: voiceName || 'Puck' } };
   const speechConfig = second
     ? {

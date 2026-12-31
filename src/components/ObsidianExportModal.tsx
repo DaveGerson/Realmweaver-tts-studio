@@ -56,20 +56,34 @@ ${scriptMeta ? `
 
   const handleCopy = async () => {
     setCopyError(null);
-    const clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : undefined;
-    if (typeof clipboard?.writeText !== 'function') {
-      setCopied(false);
-      setCopyError('Clipboard access is unavailable on this connection. Use Download .md Note or copy from the preview.');
-      return;
-    }
-
     try {
-      await clipboard.writeText(markdownContent);
+      const clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : undefined;
+      if (typeof clipboard?.writeText === 'function') {
+        await clipboard.writeText(markdownContent);
+      } else if (typeof document.execCommand === 'function') {
+        const helper = document.createElement('textarea');
+        helper.value = markdownContent;
+        helper.style.position = 'fixed';
+        helper.style.opacity = '0';
+        document.body.appendChild(helper);
+        helper.select();
+        let ok = false;
+        try {
+          ok = document.execCommand('copy');
+        } finally {
+          document.body.removeChild(helper);
+        }
+        if (!ok) {
+          throw new Error('Clipboard copy unavailable.');
+        }
+      } else {
+        throw new Error('Clipboard copy unavailable.');
+      }
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
       setCopied(false);
-      setCopyError('Could not copy to clipboard. Use Download .md Note or copy from the preview.');
+      setCopyError('Could not copy to clipboard on this connection. Use Download .md Note or copy from the preview.');
     }
   };
 
