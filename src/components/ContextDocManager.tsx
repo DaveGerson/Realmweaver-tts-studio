@@ -8,6 +8,7 @@ interface ContextDocManagerProps {
   onToggleActiveDoc: (id: string) => void;
   onAddDoc: (doc: ContextDoc) => void;
   onRemoveDoc: (id: string) => void;
+  onImportNarrationBrief?: (rawBrief: Record<string, unknown>, fileName: string) => Promise<void>;
 }
 
 export const ContextDocManager: React.FC<ContextDocManagerProps> = ({
@@ -16,6 +17,7 @@ export const ContextDocManager: React.FC<ContextDocManagerProps> = ({
   onToggleActiveDoc,
   onAddDoc,
   onRemoveDoc,
+  onImportNarrationBrief,
 }) => {
   const [selectedPreviewDoc, setSelectedPreviewDoc] = useState<ContextDoc | null>(null);
   const [isCreatingNew, setIsCreatingNew] = useState(false);
@@ -57,6 +59,24 @@ export const ContextDocManager: React.FC<ContextDocManagerProps> = ({
         let detectedType: 'markdown' | 'json' | 'text' = 'text';
         if (extension === 'md' || extension === 'markdown') detectedType = 'markdown';
         else if (extension === 'json') detectedType = 'json';
+
+        if (detectedType === 'json' && onImportNarrationBrief) {
+          let parsed: unknown = null;
+          try {
+            parsed = JSON.parse(text);
+          } catch {
+            parsed = null;
+          }
+          if (
+            parsed &&
+            typeof parsed === 'object' &&
+            !Array.isArray(parsed) &&
+            (parsed as Record<string, unknown>).format === 'rw.narration-brief/1'
+          ) {
+            await onImportNarrationBrief(parsed as Record<string, unknown>, file.name);
+            continue;
+          }
+        }
 
         const newDoc: ContextDoc = {
           id: `doc_text_${Date.now()}_${i}`,

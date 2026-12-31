@@ -17,6 +17,7 @@ import {
   validateOptionalString,
   validateTranscript,
 } from './server/security.ts';
+import { parseNarrationBrief } from './server/narrationBrief.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -236,6 +237,31 @@ export function createApp(service: StudioService = DEFAULT_SERVICE) {
     } catch (err) {
       safeApiError(res, err, 'synthesizing speech', 'Failed to synthesize speech.');
     }
+  });
+
+  // Import a portable rw.narration-brief/1 JSON brief offline (no provider call)
+  app.post('/api/import-narration-brief', (req, res) => {
+    if (!isPlainObject(req.body)) {
+      res.status(400).json({
+        success: false,
+        error: 'Request body must be a JSON object.',
+        code: 'INVALID_NARRATION_BRIEF',
+      });
+      return;
+    }
+    const rawBrief =
+      Object.keys(req.body).length === 1 && 'brief' in req.body ? req.body.brief : req.body;
+    const result = parseNarrationBrief(rawBrief);
+    if (!result.ok) {
+      res.status(400).json({
+        success: false,
+        error: result.error,
+        code: 'INVALID_NARRATION_BRIEF',
+      });
+      return;
+    }
+    const { ok: _ok, ...payload } = result;
+    res.json({ success: true, ...payload });
   });
 
   // Bundled sample RPG context documents

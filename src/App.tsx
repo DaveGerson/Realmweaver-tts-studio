@@ -108,6 +108,59 @@ export default function App() {
     setActiveDocIds((prev) => prev.filter((item) => item !== id));
   };
 
+  // Import a portable rw.narration-brief/1 JSON brief via the server validator
+  const handleImportNarrationBrief = async (rawBrief: Record<string, unknown>, fileName: string) => {
+    try {
+      const res = await fetch('/api/import-narration-brief', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ brief: rawBrief }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || `Failed to import narration brief: ${fileName}`);
+      }
+
+      setActivePresetId(null);
+      setTranscript(data.script.transcript);
+      setScriptMeta(data.script);
+
+      const importedTone = data.brief?.narration?.mood?.trim() || data.brief?.narration?.worldAesthetic?.trim();
+      if (importedTone) {
+        setDramaticTone(importedTone);
+      }
+      if (typeof data.instructions === 'string' && data.instructions.trim()) {
+        setInstructions(data.instructions);
+      }
+
+      const importedNarrator: NarratorConfig = data.narrator;
+      setNarrators((prev) => {
+        const exists = prev.some((n) => n.id === importedNarrator.id);
+        return exists
+          ? prev.map((n) => (n.id === importedNarrator.id ? importedNarrator : n))
+          : [...prev, importedNarrator];
+      });
+      setSelectedNarratorId(importedNarrator.id);
+
+      const importedDoc: ContextDoc = data.contextDoc;
+      setContextDocs((prev) => {
+        const exists = prev.some((d) => d.id === importedDoc.id);
+        return exists
+          ? prev.map((d) => (d.id === importedDoc.id ? importedDoc : d))
+          : [importedDoc, ...prev];
+      });
+      setActiveDocIds((prev) => (prev.includes(importedDoc.id) ? prev : [...prev, importedDoc.id]));
+
+      const warningText = Array.isArray(data.warnings) && data.warnings.length > 0
+        ? ` (${data.warnings.join(' ')})`
+        : '';
+      showToast('success', `Imported narration brief: ${data.brief?.narration?.title || fileName}${warningText}`);
+    } catch (err: any) {
+      console.error(err);
+      showToast('error', err.message || `Error importing narration brief: ${fileName}`);
+    }
+  };
+
   // Preset selection
   const handleSelectPreset = (preset: PromptPreset) => {
     setActivePresetId(preset.id);
@@ -340,6 +393,7 @@ export default function App() {
           onToggleActiveDoc={handleToggleActiveDoc}
           onAddDoc={handleAddDoc}
           onRemoveDoc={handleRemoveDoc}
+          onImportNarrationBrief={handleImportNarrationBrief}
         />
 
         {/* Step 2: Scene Instructions & Raw Text */}
