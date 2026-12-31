@@ -12,7 +12,8 @@ import {
   Layers,
   FileDown,
 } from 'lucide-react';
-import { AudioTake } from '../types/index.ts';
+import { takeBasename } from '../takeExport.ts';
+import type { AudioTake } from '../types/index.ts';
 
 interface AudioStudioPlayerProps {
   currentTake: AudioTake | null;
@@ -202,7 +203,7 @@ export const AudioStudioPlayer: React.FC<AudioStudioPlayerProps> = ({
     if (!currentTake) return;
     const a = document.createElement('a');
     a.href = currentTake.wavUrl;
-    a.download = `realmweaver_take_${currentTake.takeNumber}_${currentTake.speakerName.replace(/\s+/g, '_')}.wav`;
+    a.download = `${takeBasename(currentTake)}.wav`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);

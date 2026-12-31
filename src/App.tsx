@@ -6,6 +6,7 @@ import { NarratorSelector } from './components/NarratorSelector.tsx';
 import { DramaticScriptEditor } from './components/DramaticScriptEditor.tsx';
 import { AudioStudioPlayer } from './components/AudioStudioPlayer.tsx';
 import { ObsidianExportModal } from './components/ObsidianExportModal.tsx';
+import { StudioDialog } from './components/StudioDialog.tsx';
 import { SyntaxGuideModal } from './components/SyntaxGuideModal.tsx';
 import {
   INITIAL_CONTEXT_DOCS,
@@ -68,6 +69,7 @@ export default function App() {
 
   // Modals & UI toggles
   const [showObsidianModal, setShowObsidianModal] = useState(false);
+  const [pendingPreset, setPendingPreset] = useState<PromptPreset | null>(null);
   const [showGuideModal, setShowGuideModal] = useState(false);
   const [notification, setNotification] = useState<{ type: 'error' | 'success'; message: string } | null>(null);
 
@@ -163,6 +165,18 @@ export default function App() {
 
   // Preset selection
   const handleSelectPreset = (preset: PromptPreset) => {
+    const original = PROMPT_PRESETS.find(item => item.id === activePresetId);
+    if (!original || transcript !== original.sampleTranscriptPreview ||
+        instructions !== original.instructions || optionalText !== original.optionalText ||
+        dramaticTone !== original.dramaticTone) {
+      setPendingPreset(preset);
+      return;
+    }
+    loadPreset(preset);
+  };
+
+  const loadPreset = (preset: PromptPreset) => {
+    setPendingPreset(null);
     setActivePresetId(preset.id);
     setInstructions(preset.instructions);
     setOptionalText(preset.optionalText);
@@ -170,7 +184,9 @@ export default function App() {
     if (preset.narratorId) {
       setSelectedNarratorId(preset.narratorId);
     }
-    if (preset.associatedDocId && !activeDocIds.includes(preset.associatedDocId)) {
+    if (preset === initialPreset && preset.associatedDocId) {
+      setActiveDocIds([preset.associatedDocId]);
+    } else if (preset.associatedDocId && !activeDocIds.includes(preset.associatedDocId)) {
       setActiveDocIds((prev) => [...prev, preset.associatedDocId!]);
     }
     if (preset.sampleTranscriptPreview) {
@@ -182,12 +198,6 @@ export default function App() {
       setScriptMeta(null);
     }
     showToast('success', `Loaded preset: ${preset.title}`);
-  };
-
-  // Reset to initial Boblin demo
-  const handleResetDemo = () => {
-    setActiveDocIds(['doc-boblin-tomb']);
-    handleSelectPreset(PROMPT_PRESETS[0]);
   };
 
   // Generate Dramatic Script via Gemini 3.8 Flash
@@ -319,7 +329,13 @@ export default function App() {
       const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
       const newTake: AudioTake = {
-        id: `take_${Date.now()}`,
+        id: `take_${now.getTime()}`,
+        recordedOn: now.toISOString().slice(0, 10),
+        scriptMeta: scriptMeta && {
+          characterIntent: scriptMeta.characterIntent,
+          soundscapeNotes: scriptMeta.soundscapeNotes,
+          contextRelevance: scriptMeta.contextRelevance,
+        },
         takeNumber: newTakeNumber,
         timestamp: timeStr,
         transcript,
@@ -346,7 +362,7 @@ export default function App() {
     <div className="min-h-screen bg-[#0a0c12] text-slate-100 flex flex-col selection:bg-amber-500/30 selection:text-amber-200">
       {/* App Header */}
       <Header
-        onResetDemo={handleResetDemo}
+        onResetDemo={() => handleSelectPreset(initialPreset)}
         onOpenHelp={() => setShowGuideModal(true)}
         hasApiKey={hasApiKey}
       />
@@ -437,9 +453,27 @@ export default function App() {
       {showObsidianModal && currentTake && (
         <ObsidianExportModal
           take={currentTake}
-          scriptMeta={scriptMeta}
           onClose={() => setShowObsidianModal(false)}
         />
+      )}
+
+      {pendingPreset && (
+        <StudioDialog labelledBy="replace-heading" compact onClose={() => setPendingPreset(null)}>
+          <div className="p-5 bg-[#131622] rounded-xl border border-slate-700">
+            <h2 id="replace-heading" className="text-base font-semibold text-amber-200">Replace your current draft?</h2>
+            <p className="mt-2 text-sm text-slate-300">
+              Loading “{pendingPreset.title}” replaces your script, scene instructions and dialogue. Existing takes stay in the reel.
+            </p>
+            <div className="mt-5 flex flex-wrap justify-end gap-3 text-sm">
+              <button className="rounded-lg px-3 py-2 bg-slate-700" onClick={() => setPendingPreset(null)}>
+                Keep editing
+              </button>
+              <button className="rounded-lg px-3 py-2 bg-amber-400 text-slate-950" onClick={() => loadPreset(pendingPreset)}>
+                Replace draft
+              </button>
+            </div>
+          </div>
+        </StudioDialog>
       )}
 
       {/* Syntax Guide Modal */}
